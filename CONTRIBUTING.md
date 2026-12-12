@@ -1,231 +1,190 @@
-# 🏛️ Guía de Contribución para Silverback (SIMA)
+# Guía de Contribución para Silverback (SIMA)
 
-¡Bienvenido al repositorio oficial de **SIMA (Sistema Integral de Monitoreo de Auditorías)**! Este documento establece los lineamientos técnicos, la arquitectura del proyecto, la integración entre **Git y Docker**, y las buenas prácticas que el equipo **MonkeyCode** debe seguir rigurosamente para asegurar un desarrollo limpio, colaborativo y profesional.
+Bienvenido al repositorio oficial de **Silverback / SIMA (Sistema Integral de Gestión y Auditoría)**. Este documento establece el flujo de trabajo diario con **Git, Docker, Prisma, SeaweedFS y Stoplight Prism** que el equipo **MonkeyCode** (y cualquier agente de IA colaborador) debe seguir para mantener un desarrollo limpio, paralelo y profesional.
+
+> **Documentación de Arquitectura y Specs (Lectura recomendada):**
+> - Punto de entrada técnico / Agentes IA: [`AGENTS.md`](./AGENTS.md)
+> - Dominio, Arquitectura, SDD y ADRs: [`docs/architecture/`](./docs/architecture/)
+> - Especificaciones, contratos OpenAPI y backlogs por sprint: [`docs/sprints/`](./docs/sprints/)
 
 ---
 
 ## 1. Arquitectura del Repositorio (Monorepo con Docker)
 
-Silverback está estructurado como un **Monorepo** orquestado mediante **Docker Compose**. Los tres servicios principales (Base de Datos, Backend y Frontend) conviven en el mismo repositorio y se ejecutan en contenedores independientes y comunicados entre sí:
+Silverback opera como un **Monorepo** orquestado con **Docker Compose** sobre la red `silverback_network`:
 
-* **`db` (PostgreSQL 15)**: Motor de base de datos relacional aislado en contenedor con volumen persistente (`pgdata_dev`), exponiendo el puerto `5432` hacia tu máquina local.
-* **`s3_storage` (SeaweedFS)**: Servidor de almacenamiento de objetos compatible con AWS S3 para desarrollo local. Se encarga de recibir y servir las evidencias de auditoría mediante URLs prefirmadas. Expone el puerto `9000` (API S3) y el puerto `9001` (Visor Web Filer), con volumen persistente (`s3_data_dev`).
-* **`backend/` (NestJS)**: API REST central con arquitectura limpia, TypeScript, Prisma ORM y adaptador de almacenamiento para **SeaweedFS / AWS S3** (módulo del contralor).
-* **`frontend/` (Next.js 16 + Tailwind CSS v4)**: Interfaz de usuario reactiva para Jefatura y Contraloría.
+* **`db` (PostgreSQL 15 Alpine)**: Base de datos relacional con volumen persistente (`pgdata_dev`), puerto `5432`.
+* **`s3_storage` (SeaweedFS)**: Almacenamiento de objetos S3-compatible para evidencias y cédulas. Expone API S3 en `http://localhost:9000` y visor web Filer en `http://localhost:9001`.
+* **`backend/` (NestJS 11 + Prisma 7 + TypeScript)**: API REST con Clean Architecture / DDD (`/api/v1`), Swagger en `/api/docs` y exportación automática de `backend/openapi-spec.json`.
+* **`frontend/` (Next.js 16 + React 19 + Tailwind CSS v4 + Zustand 5)**: Interfaz reactiva para Jefatura y Contraloría en `http://localhost:3001`.
+* **`api_mock` (Stoplight Prism 5 — perfil opcional `mock`)**: Mock Server Contract-First en `http://localhost:4010` alimentado por `docs/sprints/<sprint>/openapi.yaml` para desarrollo en paralelo Frontend/Backend.
 
-### 🔄 ¿Cómo interactúan Docker y tus archivos en Local? (Hot-Reload)
-
-Gracias al montaje de volúmenes en `docker-compose.yml`:
-```yaml
-volumes:
-  - ./backend:/app
-  - ./frontend:/app
-```
-Tu carpeta local de código está **conectada en vivo** con el interior de los contenedores:
-* Cada vez que guardas un archivo en VS Code, el contenedor lo detecta y se actualiza de inmediato (*Hot-Reload*).
-* Cuando cambias de rama en Git (`git switch`) o traes cambios (`git pull`), los contenedores reflejan automáticamente los nuevos archivos sin necesidad de reinstalaciones manuales.
+### Hot-Reload en Local
+Los volúmenes `./backend:/app` y `./frontend:/app` reflejan automáticamente tus ediciones y cambios de rama (`git switch` / `git pull`) dentro de los contenedores.
 
 ---
 
 ## 2. Flujo de Trabajo en Git (GitFlow Adaptado)
 
-Para proteger la estabilidad del proyecto, operamos bajo un esquema de ramas protegidas:
+* **`main`**: Código estable y desplegable a producción. *(Protegida)*
+* **`develop`**: Rama principal de integración del sprint. *(Protegida)*
+* **`feature/<id-tarjeta>-<descripcion>`**: Nuevas funcionalidades (ej. `feature/be-03-endpoints-supervision-jefa`).
+* **`fix/<id-tarjeta>-<descripcion>`**: Correcciones de bugs o fixes técnicos (ej. `fix/be-08-aislamiento-dashboard-jefa`).
+* **`docs/<descripcion>`**: Documentación de arquitectura o especificaciones SDD.
+* **`test/<id-tarjeta>-<descripcion>`**: Adición o mejora de pruebas automatizadas.
 
-* **`main`**: Código estable y desplegable en producción. *(Protegida - Solo lectura directa)*.
-* **`develop`**: Rama principal de integración y pruebas grupales. *(Protegida)*.
-* **`feature/*`**: Ramas temporales para desarrollar nuevas características (ej. `feature/frontend-subactividades-poa`).
-* **`fix/*`**: Ramas temporales para corrección de bugs (ej. `fix/bff-calculo-fechas`).
-
-> ⛔ **Regla de Oro:** Nadie tiene permitido hacer `push` directo a `develop` ni a `main`. Todo cambio entra exclusivamente vía **Pull Request (PR)** revisado y aprobado por al menos un compañero.
+> **Regla de Oro:** Prohibido hacer `push` directo a `develop` ni a `main`. Todo cambio entra mediante **Pull Request (PR)** revisado y aprobado por al menos un integrante del equipo.
 
 ---
 
-## 3. Acordeón del Día a Día: Git + Docker Paso a Paso
+## 3. Rutina del Día a Día: Git + Docker Paso a Paso
 
-Sigue esta rutina diaria para trabajar sin fricciones y evitar conflictos de código o dependencias:
+### Paso 0: Prerrequisito
+Abre **Docker Desktop** y confirma que el motor está en ejecución (*Engine running*).
 
-### Paso 0: Prerrequisito indispensable
-Antes de ejecutar cualquier comando de Docker, **abre la aplicación Docker Desktop en Windows** y asegúrate de que el motor esté corriendo (ícono de ballena verde con *"Engine running"* en la esquina inferior izquierda).
-
-### Paso 1: Iniciar el entorno de desarrollo
-Desde la **raíz del proyecto** (`Silverback/`), enciende todos los contenedores en segundo plano:
+### Paso 1: Levantar el entorno
+Desde la **raíz del proyecto** (`Silverback/`):
 ```bash
+# Entorno base (PostgreSQL + SeaweedFS + Backend + Frontend)
 docker compose up -d
-```
-*(Opcional: Si quieres confirmar que la API compiló correctamente, corre `docker logs -f silverback_api_dev` y sal con `Ctrl + C`)*.
 
-### Paso 2: Actualizar `develop` y crear tu rama de trabajo
+# Opcional — Levantar también el Mock Server (Stoplight Prism en :4010)
+docker compose --profile mock up -d api_mock
+```
+
+### Paso 2: Sincronizar `develop` y crear tu rama
 ```bash
-# 1. Asegúrate de estar parado en la rama develop
 git switch develop
-
-# 2. Descarga lo último que haya subido el equipo
 git pull origin develop
-
-# 3. Crea tu rama efímera de trabajo y cámbiate a ella
-# Formato: feature/entorno-nombre-tarea o fix/entorno-nombre-tarea
-git switch -c feature/mi-nueva-funcionalidad
-
-# 4. Mantén tu rama actualizada con develop antes de empezar a trabajar
-git rebase develop
+git switch -c feature/be-03-mi-tarjeta
 ```
+Antes de abrir tu PR, actualiza tu rama contra `develop` (`git fetch origin && git rebase origin/develop`).
 
-> 💡 **Nota sobre el orden:** Git y Docker son independientes. No importa si creas la rama antes o después de encender Docker.
+### Paso 3: URLs locales de trabajo
+* **Frontend (Next.js):** `http://localhost:3001`
+* **Backend API (NestJS):** `http://localhost:3000/api/v1`
+* **Swagger Docs (API viva):** `http://localhost:3000/api/docs`
+* **Mock Server (Prism, si está activo):** `http://localhost:4010/api/v1`
+* **SeaweedFS API S3:** `http://localhost:9000`
+* **SeaweedFS Visor Web (Filer):** `http://localhost:9001`
 
-### Paso 3: Desarrollar y verificar logs
-Escribe código y visualiza los cambios en tu navegador:
-* **Frontend:** [http://localhost:3001](http://localhost:3001)
-* **Backend:** [http://localhost:3000/api/v1](http://localhost:3000/api/v1)
-* **Swagger Docs:** [http://localhost:3000/api/docs](http://localhost:3000/api/docs)
-* **Visor de Archivos S3 (SeaweedFS Filer):** [http://localhost:9001](http://localhost:9001)
-* **API S3 Local (SeaweedFS):** `http://localhost:9000`
-
-Si quieres ver lo que imprimen los contenedores o diagnosticar algún error:
+Para revisar logs en tiempo real:
 ```bash
-# Ver logs de todos los contenedores en vivo:
-docker compose logs -f
-
-# O ver únicamente los logs del backend:
 docker compose logs -f backend
-
-# O ver los logs de almacenamiento S3 (SeaweedFS):
-docker compose logs -f s3_storage
+# o todos los servicios:
+docker compose logs -f
 ```
-*(Presiona `Ctrl + C` en cualquier momento para salir de la vista de logs; los contenedores seguirán funcionando).*
 
-### Paso 4: Sincronizar cambios de dependencias o base de datos de otros compañeros
-Si al hacer `git pull origin develop` notas que tus compañeros agregaron paquetes o migraciones (por ejemplo, el módulo de S3 o datos de prueba ampliados):
-
-* **Si cambiaron los `package.json`:**
+### Paso 4: Sincronizar cambios de otros compañeros
+* **Si cambió algún `package.json`:**
   ```bash
   docker compose up -d --build
   ```
-* **Si se modificó el esquema de Prisma o se agregaron nuevas semillas (`backend/prisma/`):**
-  Entra a la terminal del contenedor de la API y ejecuta:
+* **Si cambió `backend/prisma/schema.prisma` o `backend/prisma/seed.ts`:**
   ```bash
   docker exec -it silverback_api_dev sh
-  
-  # Dentro de la terminal del contenedor:
   npx prisma migrate dev
   npx prisma generate
   npx prisma db seed
   exit
   ```
-  *(Toma en cuenta que correr `npx prisma db seed` reemplazará los datos anteriores por la semilla oficial actualizada con los nuevos POAs y lógica de negocio).*
+  *(Correr `prisma db seed` reemplaza los datos locales por la semilla oficial del sprint).*
 
-* **Para visualizar los datos inyectados en Prisma Studio:**
-  Desde otra terminal local (afuera del contenedor), corre:
-  ```bash
-  npm run db:studio
-  ```
-  Y se abrirá automáticamente en tu navegador en [http://localhost:5556](http://localhost:5556).
-
-### Paso 5: Guardar tus avances (Commits Semánticos)
+### Paso 5: Guardar avances y abrir Pull Request
 ```bash
-# 1. Revisa qué archivos modificaste
 git status
-
-# 2. Prepara los archivos
 git add .
-
-# 3. Guarda con un commit semántico (ver sección 5)
-git commit -m "feat(frontend): agrega acordeón de subactividades en poa"
+git commit -m "feat(actividades): implementa dictamen de devolucion acumulativo"
+git push origin feature/be-03-mi-tarjeta
 ```
+Abre el PR hacia `develop` llenando `.github/pull_request_template.md`.
 
-### Paso 6: Subir tu rama y abrir el Pull Request
-```bash
-git push origin feature/mi-nueva-funcionalidad
-```
-Ve a GitHub, abre el **Pull Request hacia `develop`**, llena la plantilla explicando tus cambios y solicita la revisión de al menos un compañero.
-
-### Paso 7: Al terminar tu jornada de trabajo
-Para liberar memoria RAM y recursos de tu computadora:
+### Paso 6: Cerrar la jornada
 ```bash
 docker compose stop
 ```
-*(Al día siguiente, un simple `docker compose up -d` reanudará todo en segundos con tu base de datos y datos intactos).*
 
 ---
 
-## 4. Guía Rápida de Comandos de Docker (¿Cuándo usar cada uno?)
+## 4. Trabajo Contract-First con OpenAPI y Stoplight Prism (SDD)
 
-| Comando | Acción | ¿Cuándo usarlo? |
+Cada sprint cuenta con su carpeta autocontenida en `docs/sprints/<NN-slug>/` (`spec.md`, `openapi.yaml`, `backlog.md`, `mocks/`).
+
+* **Levantar Prism apuntando a un sprint específico:**
+  ```bash
+  MOCK_OPENAPI_SPEC=sprints/03-supervision-jefa/openapi.yaml docker compose --profile mock up -d api_mock
+  ```
+* **Probar escenarios específicos en Prism** enviando el header `Prefer`:
+  * `Prefer: example=auditoria_en_revision_v3`
+  * `Prefer: code=409, example=confirmacion_salvedades_requerida`
+* **Autogenerar tipos TypeScript en Frontend desde OpenAPI:**
+  ```bash
+  cd frontend
+  npx openapi-typescript ../docs/sprints/03-supervision-jefa/openapi.yaml -o src/types/generated/supervision-jefa.d.ts
+  ```
+* **Importar en Postman:** *Import → File* seleccionando el `openapi.yaml` del sprint para obtener la colección completa con ejemplos.
+
+---
+
+## 5. Guía Rápida de Comandos de Docker
+
+| Comando | Acción | Cuándo usarlo |
 | :--- | :--- | :--- |
-| `docker compose up -d` | **Inicia** los contenedores en segundo plano. | Al comenzar a trabajar o al encender tu PC. |
-| `docker compose stop` | **Pausa / Detiene** los contenedores sin borrar nada. | Al terminar tu día de trabajo. |
-| `docker compose down` | **Apaga y elimina** los contenedores y la red virtual. | Cuando quieras reiniciar el entorno limpiamente (conserva la base de datos). |
-| `docker compose down -v` | **Elimina contenedores Y volúmenes de datos.** | ⚠️ **Cuidado:** Borra toda la base de datos local para iniciarla de cero. |
-| `docker compose up -d --build` | Reconstruye las imágenes de Docker y arranca. | Cuando se instalen nuevas librerías en `package.json`. |
-| `docker compose logs -f [servicio]` | Transmite los logs de la consola en tiempo real. | Para depurar errores o ver qué consultas SQL se están ejecutando. |
-| `docker compose logs -f s3_storage` | Transmite los logs del emulador S3 (SeaweedFS). | Para verificar solicitudes de subida/descarga de evidencias. |
-| `docker exec -it silverback_api_dev sh` | Abre una terminal interactiva dentro de la API. | Para ejecutar comandos de Prisma (`migrate`, `generate`, `seed`). |
-| `npm run db:studio` | Abre Prisma Studio en la máquina local (puerto 5556). | Para inspeccionar tablas y registros en el navegador. |
+| `docker compose up -d` | Inicia contenedores base en segundo plano. | Al comenzar a trabajar. |
+| `docker compose --profile mock up -d api_mock` | Inicia Stoplight Prism en `:4010`. | Cuando Frontend o QA trabaje contra el contrato OpenAPI mock. |
+| `docker compose stop` | Pausa contenedores sin borrar volúmenes. | Al terminar la jornada. |
+| `docker compose down` | Apaga y elimina contenedores/red (conserva DB y S3). | Para reiniciar limpiamente el entorno. |
+| `docker compose down -v` | **Elimina contenedores y volúmenes (`pgdata_dev` y `s3_data_dev`).** | Solo si necesitas resetear DB y archivos S3 desde cero. |
+| `docker compose up -d --build` | Reconstruye imágenes Docker. | Cuando cambien dependencias en `package.json`. |
+| `docker exec -it silverback_api_dev sh` | Consola interactiva dentro del backend. | Para correr comandos de Prisma o Jest en el contenedor. |
+| `npm run db:studio` | Abre Prisma Studio local en `http://localhost:5556`. | Para inspeccionar tablas y datos en navegador. |
 
 ---
 
-## 5. Convención de Commits (Conventional Commits)
+## 6. Convención de Commits (Conventional Commits)
 
-Todos los mensajes de confirmación deben seguir la estructura: `tipo(alcance): descripción breve en minúsculas y modo imperativo`.
+Formato: `tipo(alcance): descripción breve en minúsculas y modo imperativo`.
 
-* **`feat(...)`**: Una nueva funcionalidad para el usuario.  
-  *Ejemplo:* `git commit -m "feat(backend): agrega módulo para subida de archivos s3"`
-* **`fix(...)`**: Corrección de un error o comportamiento inesperado.  
-  *Ejemplo:* `git commit -m "fix(backend): visualización de base de datos vía prisma studio"`
-* **`docs(...)`**: Cambios exclusivos en documentación (`README.md`, `CONTRIBUTING.md`, etc.).  
-  *Ejemplo:* `git commit -m "docs(contributing): documenta nuevo script db:studio y seed ampliado"`
-* **`chore(...)`**: Tareas de configuración, dependencias o tooling.  
-  *Ejemplo:* `git commit -m "chore(docker): ajusta puertos de api y configuración de base de datos"`
-* **`refactor(...)`**: Refactorización de código que no altera el comportamiento funcional.  
-  *Ejemplo:* `git commit -m "refactor(frontend): desacopla adaptador de datos del dashboard"`
+* `feat(...)`: Nueva funcionalidad (ej. `feat(supervision): agrega endpoint de autorizacion con salvedades`).
+* `fix(...)`: Corrección de error (ej. `fix(dashboard): filtra kpis de jefa por jurisdiccion`).
+* `refactor(...)`: Reestructuración sin cambiar comportamiento (ej. `refactor(frontend): mueve adaptacion de store a hook con useMemo`).
+* `test(...)`: Pruebas unitarias o de integración (ej. `test(domain): agrega pruebas unitarias de dictamen en subactividad`).
+* `docs(...)`: Documentación, specs SDD o contratos OpenAPI (ej. `docs(architecture): agrega guia de arquitectura frontend`).
+* `chore(...)`: Tooling, Docker o dependencias (ej. `chore(docker): agrega servicio stoplight prism`).
 
 ---
 
-## 6. Base de Datos y Prisma
+## 7. Base de Datos, Prisma Studio y Alternativa Neon
 
-### Inicialización Local y Actualizaciones de Semilla
-Cada vez que el equipo de backend actualice el modelo de datos o la semilla (por ejemplo, con nuevos POAs y soporte para S3), aplica los cambios con:
+* **Prisma Studio:** Con los contenedores activos, ejecuta en una terminal local (fuera del contenedor):
+  ```bash
+  npm run db:studio
+  ```
+  Se abrirá en `http://localhost:5556`. También puedes conectar DBeaver / TablePlus a `localhost:5432` con las credenciales de tu `.env`.
+* **Alternativa temporal con Neon (nube):** Si requieres conectar a Neon, cambia `DATABASE_URL` en `docker-compose.yml` a `${DATABASE_URL}`, configura tu connection string de Neon en `.env` en la raíz y reinicia con `docker compose down && docker compose up -d`.
+
+---
+
+## 8. Requisitos Obligatorios Antes de Abrir un Pull Request
+
+Verifica los comandos del workspace que modificaste:
+
+**Backend (`backend/`):**
 ```bash
-docker exec -it silverback_api_dev sh
-# Dentro del contenedor:
-npx prisma migrate dev
-npx prisma generate
-npx prisma db seed
-exit
+npm --prefix backend run lint
+npm --prefix backend run build
+npm --prefix backend run test
 ```
 
-### 🗄️ Visualización de la Base de Datos Local
-Para visualizar las tablas y registros en tu navegador:
-1. Con los contenedores corriendo, abre una terminal en la raíz (afuera del contenedor).
-2. Ejecuta:
-   ```bash
-   npm run db:studio
-   ```
-3. Se abrirá automáticamente [http://localhost:5556](http://localhost:5556) con Prisma Studio conectado a la base de datos local de Docker.
+**Frontend (`frontend/`):**
+```bash
+npm --prefix frontend run lint
+npm --prefix frontend run build
+```
 
-También puedes usar extensiones en VS Code (Database Client / PostgreSQL) o clientes de escritorio (DBeaver, TablePlus) apuntando a `localhost:5432` con usuario `postgres`, contraseña la configurada en tu `.env` (ej. `tu_password_local` o `root`) y base de datos `TestingSilverBack` (o `silverback` según tu .env).
-
-### 🌐 Alternativa Opcional: Conectar a Base de Datos en Neon
-Si necesitas temporalmente una base de datos en la nube (Neon):
-1. En `docker-compose.yml`, cambia la variable `DATABASE_URL` del `backend`:
-   ```yaml
-   environment:
-     DATABASE_URL: ${DATABASE_URL}
-   ```
-2. En tu archivo `.env` en la raíz, coloca tu URL de Neon:
-   ```env
-   DATABASE_URL="postgresql://neondb_owner:password@ep-ejemplo.us-east-2.aws.neon.tech/neondb?sslmode=require"
-   ```
-3. Reinicia los contenedores: `docker compose down && docker compose up -d`.
-
----
-
-## 7. Requisitos para el Pull Request (PR)
-
-Antes de solicitar la integración de tu código a `develop`:
-1. **Verificación de Tipos y Compilación:** Asegúrate de que no existan errores de TypeScript ni de compilación:
-   ```bash
-   # Frontend:
-   npm --prefix frontend run build
-   ```
-2. **Sin claves en código:** Verifica que no hayas commiteado archivos `.env` reales con contraseñas o tokens.
-3. **Descripción clara:** Completa todos los apartados de la plantilla del Pull Request describiendo qué hace tu cambio, cómo probarlo y qué partes del Monorepo afecta.
+**Verificaciones adicionales en todo PR:**
+1. Sin archivos `.env` reales, contraseñas ni tokens en el diff.
+2. Cero usos nuevos de `any` en TypeScript.
+3. Si el PR agrega o modifica endpoints, verificar que `backend/openapi-spec.json` coincida con `docs/sprints/<sprint>/openapi.yaml`.
+4. Si el PR toca lógica de negocio en `backend/src/domain/`, incluir o actualizar sus pruebas unitarias (`*.spec.ts`).
+5. Completar la plantilla de Pull Request describiendo alcance, tarjeta del backlog y pasos de verificación.
