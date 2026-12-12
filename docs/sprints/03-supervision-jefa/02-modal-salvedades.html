@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Silverback — Mock 02: Modal de Cierre con Salvedades</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 font-sans text-slate-800 antialiased">
+<div class="min-h-screen bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 font-sans">
+  <div class="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-amber-200 overflow-hidden">
+
+    <!-- Cabecera de alerta llamativa -->
+    <div class="bg-amber-50 border-b border-amber-200 px-6 py-5 flex items-start gap-4">
+      <div class="w-12 h-12 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center shrink-0 text-amber-700">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+      </div>
+      <div>
+        <span class="inline-block text-[10px] font-black uppercase tracking-widest bg-amber-200/80 text-amber-900 px-2 py-0.5 rounded mb-1">
+          Atención • Cierre con Salvedades
+        </span>
+        <h2 class="text-xl font-black text-slate-800 tracking-tight">
+          Existen observaciones sin solventar por completo
+        </h2>
+        <p class="text-sm text-amber-900/80 mt-1">
+          Estás a punto de dar por <strong>CONCLUIDA</strong> la subactividad <strong>05.1 (CUCEI)</strong> aunque todavía quedan hallazgos pendientes.
+        </p>
+      </div>
+    </div>
+
+    <!-- Cuerpo del modal -->
+    <div class="p-6 space-y-5">
+
+      <!-- Listado compacto de pendientes para evitar despistes -->
+      <div>
+        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2.5">
+          Hallazgos que permanecerán abiertos (2)
+        </p>
+        <ul class="space-y-2 max-h-40 overflow-y-auto pr-1">
+          <li class="flex items-center justify-between gap-3 p-3 rounded-xl bg-red-50/70 border border-red-100 text-xs">
+            <span class="font-semibold text-slate-700 truncate">
+              <strong class="text-slate-900">Obs #2:</strong> No se adjuntaron las firmas autógrafas del departamento...
+            </span>
+            <span class="shrink-0 px-2 py-0.5 rounded font-bold uppercase bg-red-100 text-red-700 text-[10px]">
+              No Solventada
+            </span>
+          </li>
+          <li class="flex items-center justify-between gap-3 p-3 rounded-xl bg-amber-50/70 border border-amber-100 text-xs">
+            <span class="font-semibold text-slate-700 truncate">
+              <strong class="text-slate-900">Obs #3:</strong> Falta cuadrar la sumatoria total del mes de marzo.
+            </span>
+            <span class="shrink-0 px-2 py-0.5 rounded font-bold uppercase bg-amber-100 text-amber-800 text-[10px]">
+              Parcial
+            </span>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Justificación obligatoria (mapea a comentario_dictamen >= 15 chars) -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+            Justificación de autorización con salvedades <span class="text-red-600">*</span>
+          </label>
+          <span class="text-[11px] font-bold text-emerald-700">Mín. 15 caracteres</span>
+        </div>
+        <textarea class="w-full bg-white border-2 border-amber-300 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 rounded-xl p-3.5 text-sm text-slate-700 outline-none resize-none transition-all" rows="3" placeholder="Explica el motivo institucional por el cual se concluye esta subactividad con hallazgos pendientes (mínimo 15 caracteres)...">Se autoriza el cierre por término del ejercicio fiscal; las firmas faltantes se turnarán mediante oficio complementario a la Coordinación General.</textarea>
+        <p class="text-[11px] text-slate-500 mt-1.5">
+          Esta resolución quedará registrada de forma inmutable en la Versión 3 y marcará el dictamen como <strong>Autorizada con Salvedades</strong>.
+        </p>
+      </div>
+
+    </div>
+
+    <!-- Pie de acciones -->
+    <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row justify-end gap-3">
+      <button type="button" class="px-5 py-2.5 text-sm font-bold text-slate-600 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition-colors">
+        Cancelar y revisar
+      </button>
+      <button type="button" class="px-6 py-2.5 text-sm font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-md transition-colors flex items-center justify-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+        Confirmar Cierre con Salvedades
+      </button>
+    </div>
+
+  </div>
+</div>
+</body>
+</html>

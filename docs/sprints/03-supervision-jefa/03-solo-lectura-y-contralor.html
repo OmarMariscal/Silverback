@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Silverback — Mock 03: Solo Lectura (Jefa), Histórico Unificado y Acordeón Contralor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 font-sans text-slate-800 antialiased">
+<div class="min-h-screen bg-slate-50 p-8 font-sans text-slate-800">
+  <div class="max-w-5xl mx-auto space-y-12">
+
+    <!-- ================================================================ -->
+    <!-- PARTE A: VISTA SOLO LECTURA DE LA JEFA (permite_dictamen = false) -->
+    <!-- ================================================================ -->
+    <section class="space-y-6">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <span class="text-xs font-black uppercase tracking-widest text-indigo-600">Parte A — Supervisión Jefa (Modo Solo Lectura: CONCLUIDA con Salvedades)</span>
+        <span class="text-xs text-slate-400">US_04 / US_06</span>
+      </div>
+
+      <!-- Banner de estado bloqueado -->
+      <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-start gap-3.5">
+          <div class="p-2 bg-emerald-100 text-emerald-700 rounded-xl shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-base font-black text-emerald-950">Subactividad Concluida</h2>
+              <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-200">
+                Con Salvedades (1 pendiente)
+              </span>
+            </div>
+            <p class="text-sm text-emerald-800 mt-1">
+              Dictamen emitido el <strong>15/10/2026 a las 12:40 hrs</strong> por <strong>Mtra. Elena Vázquez Morales</strong> sobre la <strong>Versión 3</strong>. Esta vista es de solo lectura.
+            </p>
+          </div>
+        </div>
+        <span class="text-xs font-bold uppercase tracking-widest text-emerald-700 bg-white px-3 py-1.5 rounded-lg border border-emerald-200">
+          Solo Lectura
+        </span>
+      </div>
+
+      <!-- Referencia rápida de banners para otros estados no dictaminables -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+        <div class="p-3.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-700">
+          <strong>SIN_EMPEZAR / EN_PROGRESO:</strong> "En Progreso por el Contralor — Aún no hay entrega pendiente de dictamen."
+        </div>
+        <div class="p-3.5 rounded-xl bg-purple-50 border border-purple-200 text-purple-900">
+          <strong>SOLICITADO (Oficios futuro):</strong> "Oficio Solicitado — Pendiente de autorización de arranque."
+        </div>
+        <div class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-900 md:col-span-2">
+          <strong>DEVUELTA:</strong> "Devuelta al Contralor (En espera de ajuste) — Se muestra el último dictamen inmutable hasta recibir una nueva versión."
+        </div>
+      </div>
+
+      <!-- Resolución Final Inmutable -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div>
+            <h3 class="text-lg font-bold text-slate-800">Dictamen Final Registrado (V3)</h3>
+            <p class="text-sm text-slate-500">Estado definitivo de las observaciones acumuladas al cierre.</p>
+          </div>
+          <span class="px-3 py-1 rounded-lg bg-purple-50 text-purple-700 border border-purple-200 text-xs font-bold uppercase">Auditoría</span>
+        </div>
+
+        <!-- Justificación / Comentario de la Jefa -->
+        <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200 text-sm text-amber-950">
+          <p class="text-xs font-bold uppercase tracking-wider text-amber-800 mb-1">Justificación de Jefatura (Mtra. Elena Vázquez Morales):</p>
+          <p>"Se autoriza el cierre por término del ejercicio fiscal; las firmas faltantes se turnarán mediante oficio complementario a la Coordinación General."</p>
+        </div>
+
+        <!-- Listado inmutable de observaciones (acumulativo) -->
+        <ul class="space-y-3">
+          <li class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-black text-slate-700 bg-white px-2.5 py-1 rounded border border-slate-200">Obs #1</span>
+                <span class="text-[11px] text-slate-500 font-medium">Origen: V1 • Solventada en V2</span>
+              </div>
+              <span class="px-2.5 py-1 rounded-md text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800">Solventada</span>
+            </div>
+            <p class="text-sm text-slate-600">Falta incluir la portada institucional firmada en las actas departamentales.</p>
+          </li>
+
+          <li class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-black text-slate-700 bg-white px-2.5 py-1 rounded border border-slate-200">Obs #2</span>
+                <span class="text-[11px] text-slate-500 font-medium">Origen: V1</span>
+              </div>
+              <span class="px-2.5 py-1 rounded-md text-[10px] font-bold uppercase bg-amber-100 text-amber-800">Parcialmente Solventada</span>
+            </div>
+            <p class="text-sm text-slate-600">Queda pendiente únicamente el sello físico de coordinación, turnado por oficio.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ========================================================================= -->
+    <!-- PARTE B: UNIFICACIÓN DEL HISTÓRICO Y BLOQUE DEL CONTRALOR (vista-entrega) -->
+    <!-- ========================================================================= -->
+    <section class="space-y-6">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <span class="text-xs font-black uppercase tracking-widest text-indigo-600">Parte B — Unificación de Vista Contralor y Histórico Inmutable</span>
+        <span class="text-xs text-slate-400">US_07</span>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-lg font-bold text-slate-800 tracking-tight">Observaciones Versión Actual</h3>
+            <p class="text-sm text-slate-500">Última resolución emitida el 12/10/2026 por Mtra. Elena Vázquez Morales (V2).</p>
+          </div>
+          <span class="px-3 py-1 rounded-lg bg-purple-50 text-purple-700 border border-purple-200 text-xs font-bold uppercase">Auditoría</span>
+        </div>
+
+        <!-- Comentario general de Jefatura -->
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-700">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-1">Comentario de Jefatura:</span>
+          "Buen avance en la portada; restan las firmas de la observación #2 y el ajuste de fechas en la #3."
+        </div>
+
+        <!-- Observaciones activas (abiertas) -->
+        <ul class="space-y-3">
+          <li class="bg-white p-4 rounded-xl shadow-sm border border-red-100">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-slate-800 text-xs bg-slate-50 px-2.5 py-1 rounded-md border border-slate-200">Observación #2</span>
+                <span class="text-[11px] text-slate-400 font-medium">Origen: V1</span>
+              </div>
+              <span class="bg-red-100 text-red-700 px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wider uppercase">No Solventada</span>
+            </div>
+            <p class="text-sm text-slate-600 leading-relaxed">No se adjuntaron las firmas físicas del departamento de Ciencias Computacionales. Las actas carecen de validez sin la firma del coordinador correspondiente.</p>
+          </li>
+
+          <li class="bg-white p-4 rounded-xl shadow-sm border border-amber-100">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-slate-800 text-xs bg-slate-50 px-2.5 py-1 rounded-md border border-slate-200">Observación #3</span>
+                <span class="text-[11px] text-slate-400 font-medium">Origen: V2</span>
+              </div>
+              <span class="bg-amber-100 text-amber-800 px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wider uppercase">Parcialmente Solventada</span>
+            </div>
+            <p class="text-sm text-slate-600 leading-relaxed">Se subieron los documentos correctos, pero las fechas de corte en la pestaña 3 del Excel no coinciden con el periodo enero-marzo.</p>
+          </li>
+        </ul>
+
+        <!-- Acordeón verde desplegable para Observaciones Solventadas (reutiliza AcordeonSolventadas sin botón reapertura) -->
+        <details class="group bg-emerald-50/40 border border-emerald-200/80 rounded-xl overflow-hidden" open>
+          <summary class="px-4 py-3 flex items-center justify-between cursor-pointer select-none hover:bg-emerald-50/80 transition-colors list-none">
+            <div class="flex items-center gap-2">
+              <svg class="w-4 h-4 text-emerald-600 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path></svg>
+              <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                Observaciones Solventadas (1)
+              </span>
+            </div>
+            <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold uppercase">
+              Cumplidas
+            </span>
+          </summary>
+          <ul class="p-4 pt-2 border-t border-emerald-100 space-y-3 bg-white/80">
+            <li class="p-4 rounded-xl border border-emerald-100 bg-white">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-slate-700 text-xs bg-slate-50 px-2.5 py-1 rounded-md border border-slate-200">Observación #1</span>
+                  <span class="text-[11px] text-emerald-700 font-medium">Origen: V1 • Solventada en V2</span>
+                </div>
+                <span class="bg-emerald-100 text-emerald-700 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase">Solventada</span>
+              </div>
+              <p class="text-sm text-slate-600">Falta incluir la portada institucional firmada en las actas departamentales.</p>
+            </li>
+          </ul>
+        </details>
+
+      </div>
+    </section>
+
+  </div>
+</div>
+</body>
+</html>
