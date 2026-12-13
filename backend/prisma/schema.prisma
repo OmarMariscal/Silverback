@@ -35,9 +35,10 @@ model Usuario {
   rol                RolUsuario
   
   // Relaciones
-  jefa      Jefa?
-  contralor Contralor?
-  auditor   Auditor?
+  jefa                  Jefa?
+  contralor             Contralor?
+  auditor               Auditor?
+  entregas_dictaminadas EntregaSubActividad[] @relation("EntregasDictaminadas")
 }
 
 model Jefa {
@@ -238,20 +239,25 @@ enum EstadoArchivoEvidencia {
 
 
 model EntregaSubActividad {
-  id                  String          @id @default(uuid())
-  sub_actividad_id    String
-  version             Int             // Secuencial por subactividad (1, 2, 3...)
-  estado_dictamen     EstadoDictamen  @default(EN_REVISION)
-  comentarios_entrega String?         @db.Text
-  fecha_envio         DateTime        @default(now()) @db.Timestamptz()
-  fecha_dictamen      DateTime?       @db.Timestamptz()
+  id                         String          @id @default(uuid())
+  sub_actividad_id           String
+  version                    Int             // Secuencial por subactividad (1, 2, 3...)
+  estado_dictamen            EstadoDictamen  @default(EN_REVISION)
+  comentarios_entrega        String?         @db.Text
+  comentario_dictamen        String?         @db.Text
+  autorizada_con_pendientes  Boolean         @default(false)
+  dictaminado_por_usuario_id String?
+  fecha_envio                DateTime        @default(now()) @db.Timestamptz()
+  fecha_dictamen             DateTime?       @db.Timestamptz()
 
-  sub_actividad       SubActividad    @relation(fields: [sub_actividad_id], references: [id], onDelete: Cascade)
-  evidencias          Evidencia[]
-  observaciones       Observacion[]
+  sub_actividad              SubActividad    @relation(fields: [sub_actividad_id], references: [id], onDelete: Cascade)
+  dictaminado_por            Usuario?        @relation("EntregasDictaminadas", fields: [dictaminado_por_usuario_id], references: [id])
+  evidencias                 Evidencia[]
+  observaciones              Observacion[]
 
   @@unique([sub_actividad_id, version])
   @@index([sub_actividad_id])
+  @@index([dictaminado_por_usuario_id])
 }
 
 model Evidencia {
@@ -274,13 +280,16 @@ model Evidencia {
 }
 
 model Observacion {
-  id               String              @id @default(uuid())
-  entrega_id       String
-  numero_secuencia Int                 // Ej: 1, 2, 3 ("Observación #1")
-  descripcion      String              @db.Text
-  estado_solvencia EstadoSolvencia     @default(PENDIENTE)
+  id                 String              @id @default(uuid())
+  entrega_id         String
+  numero_secuencia   Int                 // Ej: 1, 2, 3 ("Observación #1")
+  descripcion        String              @db.Text
+  estado_solvencia   EstadoSolvencia     @default(NO_SOLVENTADA)
+  version_origen     Int                 @default(1)
+  version_solventada Int?
 
-  entrega          EntregaSubActividad @relation(fields: [entrega_id], references: [id], onDelete: Cascade)
+  entrega            EntregaSubActividad @relation(fields: [entrega_id], references: [id], onDelete: Cascade)
 
+  @@unique([entrega_id, numero_secuencia])
   @@index([entrega_id])
 }
