@@ -17,9 +17,12 @@ import type {
   EnviarSubActividadRevisionResponse,
   HistorialVersionesResponse,
   DetalleVersionHistoricaResponse,
-  LinkDescargaEvidenciaResponse,
   SolicitarOficioResponse,
 } from '@/types/subactividades-api';
+import type {
+  LinkDescargaContratoDto,
+  LinkDescargaModoApi,
+} from '@/types/subactividades-supervision-api';
 
 // =========================================================================
 // DATOS MOCK DE RESERVA (Basados en el Sprint Planning oficial)
@@ -387,27 +390,51 @@ export const subactividadesService = {
 
   /**
    * 9. GET /api/v1/sub-actividades/:subActividadId/versiones/:versionId/evidencias/:archivoId/link-descarga
-   * Obtiene una URL firmada GET temporal para descargar un archivo de evidencia archivado en S3.
+   * Obtiene una URL firmada GET temporal para descargar (?modo=attachment) o previsualizar (?modo=inline) desde S3/SeaweedFS.
    */
   obtenerLinkDescargaEvidencia: async (
     subActividadId: string,
     versionId: string,
     archivoId: string,
-  ): Promise<LinkDescargaEvidenciaResponse> => {
+    modo: LinkDescargaModoApi = 'attachment',
+  ): Promise<LinkDescargaContratoDto> => {
     try {
-      const response = await api.get<LinkDescargaEvidenciaResponse>(
+      const response = await api.get<LinkDescargaContratoDto>(
         `/sub-actividades/${subActividadId}/versiones/${versionId}/evidencias/${archivoId}/link-descarga`,
+        { params: { modo } },
       );
       return response.data;
     } catch (error) {
+      if (axios.isAxiosError(error) && error.response) {
+        throw error;
+      }
       console.warn(
         `[subactividadesService] API no disponible para /link-descarga. Retornando enlace mock.`,
         error,
       );
       return {
         url_descarga_efimera: '#descarga-mock',
+        modo,
+        expira_en_segundos: 300,
       };
     }
+  },
+
+  /**
+   * Alias semántico para descarga o previsualización inline de evidencias (Sprint 3).
+   */
+  getLinkEvidencia: async (
+    subActividadId: string,
+    versionId: string,
+    archivoId: string,
+    modo: LinkDescargaModoApi = 'attachment',
+  ): Promise<LinkDescargaContratoDto> => {
+    return subactividadesService.obtenerLinkDescargaEvidencia(
+      subActividadId,
+      versionId,
+      archivoId,
+      modo,
+    );
   },
 
   /**
