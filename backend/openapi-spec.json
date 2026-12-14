@@ -1361,6 +1361,276 @@
         ]
       }
     },
+    "/api/v1/sub-actividades/{subActividadId}/vista-supervision": {
+      "get": {
+        "description": "Devuelve la cabecera operativa con tipo (AUDITORIA/REVISION) y permite_dictamen (sin bloqueo por cambio de año fiscal), información del plantel, entrega actual con evidencias, observaciones acumuladas para evaluar e historial de versiones.",
+        "operationId": "SubactividadesSupervisionController_getVistaSupervision",
+        "parameters": [
+          {
+            "name": "subActividadId",
+            "required": true,
+            "in": "path",
+            "description": "Identificador único (UUID v4) de la subactividad.",
+            "schema": {
+              "format": "uuid",
+              "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Vista de supervisión generada con éxito.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VistaSupervisionResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token JWT ausente, inválido o expirado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rol sin permisos o recurso fuera de la jurisdicción de la Jefa (IDOR Multi-Jefa).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Subactividad no encontrada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Obtener vista completa de supervisión de una subactividad (Rol JEFA)",
+        "tags": [
+          "Subactividades (Supervisión y Dictamen)"
+        ]
+      }
+    },
+    "/api/v1/sub-actividades/{subActividadId}/dictamen/devolver": {
+      "post": {
+        "description": "Evalúa la entrega activa en EN_REVISION, persiste el snapshot inmutable de todas las observaciones/recomendaciones (arrastradas + nuevas), cambia la entrega a DEVUELTA_CON_OBSERVACIONES y la subactividad a DEVUELTA.",
+        "operationId": "SubactividadesSupervisionController_devolverSubActividad",
+        "parameters": [
+          {
+            "name": "subActividadId",
+            "required": true,
+            "in": "path",
+            "description": "Identificador único (UUID v4) de la subactividad.",
+            "schema": {
+              "format": "uuid",
+              "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DictaminarDevolucionRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Subactividad devuelta con snapshot inmutable de observaciones/recomendaciones.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictamenDevolucionResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Violación de regla de negocio o validación de payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token JWT ausente, inválido o expirado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rol sin permisos o recurso fuera de la jurisdicción de la Jefa (IDOR Multi-Jefa).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Subactividad no encontrada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La entrega ya fue dictaminada o no coincide con la versión activa en revisión.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Emitir dictamen de devolución con observaciones/recomendaciones (Rol JEFA)",
+        "tags": [
+          "Subactividades (Supervisión y Dictamen)"
+        ]
+      }
+    },
+    "/api/v1/sub-actividades/{subActividadId}/dictamen/autorizar": {
+      "post": {
+        "description": "Persiste el snapshot final de observaciones/recomendaciones, marca la entrega activa como APROBADA, cambia la subactividad a CONCLUIDA y recalcula atómicamente Actividad.porcentaje_global.",
+        "operationId": "SubactividadesSupervisionController_autorizarSubActividad",
+        "parameters": [
+          {
+            "name": "subActividadId",
+            "required": true,
+            "in": "path",
+            "description": "Identificador único (UUID v4) de la subactividad.",
+            "schema": {
+              "format": "uuid",
+              "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DictaminarAutorizacionRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Subactividad concluida exitosamente y avance de la Actividad recalculado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictamenAutorizacionResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error de validación (ej. justificación < 15 caracteres al forzar salvedades).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token JWT ausente, inválido o expirado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rol sin permisos o recurso fuera de la jurisdicción de la Jefa (IDOR Multi-Jefa).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Subactividad no encontrada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto: confirmación explícita de salvedades requerida o conflicto de concurrencia.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Autorizar y concluir una subactividad (limpia o con salvedades — Rol JEFA)",
+        "tags": [
+          "Subactividades (Supervisión y Dictamen)"
+        ]
+      }
+    },
     "/api/v1/poas/mi-poa-actual": {
       "get": {
         "description": "Entrega los datos necesarios para armar la POA vigente del anio fiscal",
@@ -3664,6 +3934,871 @@
         },
         "required": [
           "url_descarga_efimera"
+        ]
+      },
+      "MetaCabeceraSupervisionDto": {
+        "type": "object",
+        "properties": {
+          "actividad_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actividad_folio": {
+            "type": "string",
+            "example": "05"
+          },
+          "actividad_titulo": {
+            "type": "string",
+            "example": "Control de Asistencias del Personal Académico"
+          },
+          "folio": {
+            "type": "string",
+            "example": "05.1"
+          },
+          "titulo": {
+            "type": "string",
+            "example": "Verificación de reportes de asistencia en formato físico y digital"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "AUDITORIA",
+              "REVISION"
+            ],
+            "example": "AUDITORIA"
+          },
+          "centro_clave": {
+            "type": "string",
+            "example": "CUCEI"
+          },
+          "version_actual": {
+            "type": "number",
+            "minimum": 0,
+            "example": 3
+          },
+          "estado_actual": {
+            "type": "string",
+            "enum": [
+              "SIN_EMPEZAR",
+              "SOLICITADO",
+              "EN_PROGRESO",
+              "EN_REVISION",
+              "DEVUELTA",
+              "CONCLUIDA"
+            ],
+            "example": "EN_REVISION"
+          },
+          "semaforo": {
+            "type": "string",
+            "enum": [
+              "A_TIEMPO",
+              "CRITICO",
+              "PRECAUCION"
+            ],
+            "example": "PRECAUCION"
+          },
+          "etiqueta_semaforo": {
+            "type": "string",
+            "example": "Próximo a Vencer"
+          },
+          "permite_dictamen": {
+            "type": "boolean",
+            "description": "True solo si estado_actual === EN_REVISION y POA === AUTORIZADO.",
+            "example": true
+          },
+          "es_rezago": {
+            "type": "boolean",
+            "example": false
+          }
+        },
+        "required": [
+          "actividad_id",
+          "actividad_folio",
+          "actividad_titulo",
+          "folio",
+          "titulo",
+          "tipo",
+          "centro_clave",
+          "version_actual",
+          "estado_actual",
+          "semaforo",
+          "etiqueta_semaforo",
+          "permite_dictamen",
+          "es_rezago"
+        ]
+      },
+      "PeriodoEjecucionSupervisionDto": {
+        "type": "object",
+        "properties": {
+          "inicio": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-01-15T00:00:00.000Z"
+          },
+          "fin": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-02-15T00:00:00.000Z"
+          }
+        },
+        "required": [
+          "inicio",
+          "fin"
+        ]
+      },
+      "InformacionPlantelSupervisionDto": {
+        "type": "object",
+        "properties": {
+          "centro_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "centro_clave": {
+            "type": "string",
+            "example": "CUCEI"
+          },
+          "centro_nombre": {
+            "type": "string",
+            "example": "Centro Universitario de Ciencias Exactas e Ingenierías"
+          },
+          "contralor_nombre": {
+            "type": "string",
+            "example": "Lic. Carlos Mendoza Ruiz"
+          },
+          "periodo_ejecucion": {
+            "$ref": "#/components/schemas/PeriodoEjecucionSupervisionDto"
+          },
+          "duracion_estimada_semanas": {
+            "type": "number",
+            "minimum": 1,
+            "example": 5
+          },
+          "cierre_global_poa": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-31T23:59:59.000Z"
+          }
+        },
+        "required": [
+          "centro_id",
+          "centro_clave",
+          "centro_nombre",
+          "contralor_nombre",
+          "periodo_ejecucion",
+          "duracion_estimada_semanas",
+          "cierre_global_poa"
+        ]
+      },
+      "DictaminadorResumenDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre_completo": {
+            "type": "string",
+            "example": "Mtra. Elena Vázquez Morales"
+          }
+        },
+        "required": [
+          "id",
+          "nombre_completo"
+        ]
+      },
+      "EvidenciaSupervisionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre_original": {
+            "type": "string",
+            "example": "firmas_computacionales_corregido.pdf"
+          },
+          "peso_bytes": {
+            "type": "number",
+            "example": 2516582
+          },
+          "peso_mb": {
+            "type": "number",
+            "example": 2.4
+          },
+          "peso_formateado": {
+            "type": "string",
+            "example": "2.4 MB"
+          },
+          "tipo_mime": {
+            "type": "string",
+            "example": "application/pdf"
+          },
+          "permite_previsualizacion": {
+            "type": "boolean",
+            "description": "True si el navegador puede renderizar el archivo inline (ej. application/pdf).",
+            "example": true
+          },
+          "fecha_subida": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-14T16:12:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "nombre_original",
+          "peso_bytes",
+          "peso_mb",
+          "peso_formateado",
+          "tipo_mime",
+          "permite_previsualizacion",
+          "fecha_subida"
+        ]
+      },
+      "EntregaSupervisionActualDto": {
+        "type": "object",
+        "properties": {
+          "entrega_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number",
+            "minimum": 1,
+            "example": 3
+          },
+          "estado_dictamen": {
+            "type": "string",
+            "enum": [
+              "EN_REVISION",
+              "DEVUELTA_CON_OBSERVACIONES",
+              "APROBADA"
+            ],
+            "example": "EN_REVISION"
+          },
+          "fecha_envio": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-14T16:15:00.000Z"
+          },
+          "fecha_dictamen": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": null
+          },
+          "comentarios_entrega": {
+            "type": "string",
+            "nullable": true,
+            "example": "Se adjuntan las firmas solicitadas."
+          },
+          "comentario_dictamen": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "autorizada_con_pendientes": {
+            "type": "boolean",
+            "example": false
+          },
+          "dictaminado_por": {
+            "nullable": true,
+            "example": null,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DictaminadorResumenDto"
+              }
+            ]
+          },
+          "evidencias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenciaSupervisionDto"
+            }
+          }
+        },
+        "required": [
+          "entrega_id",
+          "version",
+          "estado_dictamen",
+          "fecha_envio",
+          "fecha_dictamen",
+          "comentarios_entrega",
+          "comentario_dictamen",
+          "autorizada_con_pendientes",
+          "dictaminado_por",
+          "evidencias"
+        ]
+      },
+      "EstadoSolvenciaEvaluacion": {
+        "type": "string",
+        "enum": [
+          "NO_SOLVENTADA",
+          "PARCIALMENTE_SOLVENTADA",
+          "SOLVENTADA"
+        ]
+      },
+      "ObservacionSupervisionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "numero_secuencia": {
+            "type": "number",
+            "minimum": 1,
+            "example": 2
+          },
+          "correlativo": {
+            "type": "string",
+            "description": "Etiqueta formateada según tipo (Observación #2 o Recomendación #2).",
+            "example": "Observación #2"
+          },
+          "descripcion": {
+            "type": "string"
+          },
+          "estado_solvencia": {
+            "example": "NO_SOLVENTADA",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EstadoSolvenciaEvaluacion"
+              }
+            ]
+          },
+          "version_origen": {
+            "type": "number",
+            "minimum": 1,
+            "example": 1
+          },
+          "version_solventada": {
+            "type": "number",
+            "minimum": 1,
+            "nullable": true,
+            "example": null
+          },
+          "es_arrastrada": {
+            "type": "boolean",
+            "description": "True si proviene de una versión dictaminada anterior (no eliminable).",
+            "example": true
+          }
+        },
+        "required": [
+          "id",
+          "numero_secuencia",
+          "correlativo",
+          "descripcion",
+          "estado_solvencia",
+          "version_origen",
+          "version_solventada",
+          "es_arrastrada"
+        ]
+      },
+      "ResumenObservacionesDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number",
+            "minimum": 0,
+            "example": 3
+          },
+          "solventadas": {
+            "type": "number",
+            "minimum": 0,
+            "example": 1
+          },
+          "parcialmente_solventadas": {
+            "type": "number",
+            "minimum": 0,
+            "example": 1
+          },
+          "no_solventadas": {
+            "type": "number",
+            "minimum": 0,
+            "example": 1
+          }
+        },
+        "required": [
+          "total",
+          "solventadas",
+          "parcialmente_solventadas",
+          "no_solventadas"
+        ]
+      },
+      "HistorialVersionSupervisionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number",
+            "minimum": 1,
+            "example": 3
+          },
+          "estado_operativo": {
+            "type": "string",
+            "enum": [
+              "SIN_EMPEZAR",
+              "SOLICITADO",
+              "EN_PROGRESO",
+              "EN_REVISION",
+              "DEVUELTA",
+              "CONCLUIDA"
+            ],
+            "example": "DEVUELTA"
+          },
+          "estado_dictamen": {
+            "type": "string",
+            "enum": [
+              "EN_REVISION",
+              "DEVUELTA_CON_OBSERVACIONES",
+              "APROBADA"
+            ],
+            "example": "DEVUELTA_CON_OBSERVACIONES"
+          },
+          "etiqueta": {
+            "type": "string",
+            "example": "Devuelto con Observaciones (V2)"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-12T22:30:00.000Z"
+          },
+          "es_version_actual": {
+            "type": "boolean",
+            "example": false
+          },
+          "tiene_observaciones": {
+            "type": "boolean",
+            "example": true
+          },
+          "tiene_archivos_subidos": {
+            "type": "boolean",
+            "example": true
+          },
+          "autorizada_con_pendientes": {
+            "type": "boolean",
+            "example": false
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "estado_operativo",
+          "estado_dictamen",
+          "etiqueta",
+          "fecha",
+          "es_version_actual",
+          "tiene_observaciones",
+          "tiene_archivos_subidos",
+          "autorizada_con_pendientes"
+        ]
+      },
+      "VistaSupervisionResponseDto": {
+        "type": "object",
+        "properties": {
+          "meta_cabecera": {
+            "$ref": "#/components/schemas/MetaCabeceraSupervisionDto"
+          },
+          "informacion_plantel": {
+            "$ref": "#/components/schemas/InformacionPlantelSupervisionDto"
+          },
+          "entrega_actual": {
+            "nullable": true,
+            "description": "Null cuando la subactividad nunca ha recibido una entrega del Contralor.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EntregaSupervisionActualDto"
+              }
+            ]
+          },
+          "observaciones_para_evaluar": {
+            "description": "Listado acumulativo completo ordenado por numero_secuencia (incluye solventadas previas para soporte de reapertura).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObservacionSupervisionDto"
+            }
+          },
+          "siguiente_numero_secuencia": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Número correlativo que corresponde a la próxima nueva observación/recomendación.",
+            "example": 4
+          },
+          "resumen_observaciones": {
+            "$ref": "#/components/schemas/ResumenObservacionesDto"
+          },
+          "historial_versiones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorialVersionSupervisionDto"
+            }
+          }
+        },
+        "required": [
+          "meta_cabecera",
+          "informacion_plantel",
+          "entrega_actual",
+          "observaciones_para_evaluar",
+          "siguiente_numero_secuencia",
+          "resumen_observaciones",
+          "historial_versiones"
+        ]
+      },
+      "EvaluacionObservacionArrastradaDto": {
+        "type": "object",
+        "properties": {
+          "numero_secuencia": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Correlativo inmutable de la observación/recomendación arrastrada.",
+            "example": 1
+          },
+          "descripcion": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 2000,
+            "description": "Redacción o comentario de seguimiento vigente para esta versión.",
+            "example": "Se adjuntaron firmas pero sigue faltando el sello del coordinador."
+          },
+          "estado_solvencia": {
+            "description": "Estado de solvencia asignado en el dictamen actual.",
+            "example": "PARCIALMENTE_SOLVENTADA",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EstadoSolvenciaEvaluacion"
+              }
+            ]
+          }
+        },
+        "required": [
+          "numero_secuencia",
+          "descripcion",
+          "estado_solvencia"
+        ]
+      },
+      "NuevaObservacionDictamenDto": {
+        "type": "object",
+        "properties": {
+          "descripcion": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 2000,
+            "description": "Descripción detallada de la nueva observación o recomendación.",
+            "example": "La hoja 2 de la cédula Excel presenta discrepancia en los nombres de los docentes."
+          },
+          "estado_solvencia": {
+            "type": "string",
+            "enum": [
+              "NO_SOLVENTADA",
+              "PARCIALMENTE_SOLVENTADA"
+            ],
+            "default": "NO_SOLVENTADA",
+            "description": "Estado inicial permitido al crear una nueva observación o recomendación.",
+            "example": "NO_SOLVENTADA"
+          }
+        },
+        "required": [
+          "descripcion",
+          "estado_solvencia"
+        ]
+      },
+      "DictaminarDevolucionRequestDto": {
+        "type": "object",
+        "properties": {
+          "entrega_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID de la entrega activa EN_REVISION (optimistic locking).",
+            "example": "e3333333-aaaa-4bbb-8ccc-dddddddddddd"
+          },
+          "comentario_dictamen": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000,
+            "description": "Comentario general opcional de la Jefatura dirigido al Contralor.",
+            "example": "Favor de corregir el sello faltante y atender las observaciones señaladas."
+          },
+          "observaciones_arrastradas": {
+            "default": [],
+            "description": "Evaluación completa de todas las observaciones arrastradas (vacío solo si es la primera devolución).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvaluacionObservacionArrastradaDto"
+            }
+          },
+          "nuevas_observaciones": {
+            "default": [],
+            "description": "Nuevas observaciones/recomendaciones añadidas en esta versión (el backend asigna numero_secuencia consecutivo).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NuevaObservacionDictamenDto"
+            }
+          }
+        },
+        "required": [
+          "entrega_id"
+        ]
+      },
+      "DictamenDevolucionResponseDto": {
+        "type": "object",
+        "properties": {
+          "sub_actividad_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entrega_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number",
+            "minimum": 1,
+            "example": 3
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "AUDITORIA",
+              "REVISION"
+            ],
+            "example": "AUDITORIA"
+          },
+          "estado_anterior": {
+            "type": "string",
+            "enum": [
+              "SIN_EMPEZAR",
+              "SOLICITADO",
+              "EN_PROGRESO",
+              "EN_REVISION",
+              "DEVUELTA",
+              "CONCLUIDA"
+            ],
+            "example": "EN_REVISION"
+          },
+          "estado_nuevo": {
+            "type": "string",
+            "enum": [
+              "SIN_EMPEZAR",
+              "SOLICITADO",
+              "EN_PROGRESO",
+              "EN_REVISION",
+              "DEVUELTA",
+              "CONCLUIDA"
+            ],
+            "example": "DEVUELTA"
+          },
+          "estado_dictamen": {
+            "type": "string",
+            "enum": [
+              "EN_REVISION",
+              "DEVUELTA_CON_OBSERVACIONES",
+              "APROBADA"
+            ],
+            "example": "DEVUELTA_CON_OBSERVACIONES"
+          },
+          "comentario_dictamen": {
+            "type": "string",
+            "nullable": true,
+            "example": "Favor de corregir el sello faltante y atender la nueva observación #4."
+          },
+          "fecha_dictamen": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-15T18:30:00.000Z"
+          },
+          "dictaminado_por": {
+            "$ref": "#/components/schemas/DictaminadorResumenDto"
+          },
+          "resumen_observaciones": {
+            "$ref": "#/components/schemas/ResumenObservacionesDto"
+          },
+          "observaciones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObservacionSupervisionDto"
+            }
+          },
+          "mensaje": {
+            "type": "string",
+            "example": "La subactividad ha sido devuelta al Contralor con 2 observaciones abiertas."
+          }
+        },
+        "required": [
+          "sub_actividad_id",
+          "entrega_id",
+          "version",
+          "tipo",
+          "estado_anterior",
+          "estado_nuevo",
+          "estado_dictamen",
+          "comentario_dictamen",
+          "fecha_dictamen",
+          "dictaminado_por",
+          "resumen_observaciones",
+          "observaciones",
+          "mensaje"
+        ]
+      },
+      "DictaminarAutorizacionRequestDto": {
+        "type": "object",
+        "properties": {
+          "entrega_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID de la entrega activa EN_REVISION (optimistic locking).",
+            "example": "e3333333-aaaa-4bbb-8ccc-dddddddddddd"
+          },
+          "forzar_autorizacion_con_pendientes": {
+            "type": "boolean",
+            "default": false,
+            "description": "Debe ser true para confirmar explícitamente el cierre cuando existan hallazgos abiertos.",
+            "example": false
+          },
+          "comentario_dictamen": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000,
+            "description": "Opcional en cierre limpio; obligatorio (mínimo 15 caracteres) cuando forzar_autorizacion_con_pendientes es true.",
+            "example": "Todas las observaciones fueron solventadas conforme a la normativa."
+          },
+          "observaciones_arrastradas": {
+            "default": [],
+            "description": "Calificación final de todas las observaciones arrastradas de versiones anteriores.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvaluacionObservacionArrastradaDto"
+            }
+          },
+          "nuevas_observaciones": {
+            "default": [],
+            "description": "Opcional: hallazgos adicionales registrados durante un cierre con salvedades.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NuevaObservacionDictamenDto"
+            }
+          }
+        },
+        "required": [
+          "entrega_id"
+        ]
+      },
+      "DictamenAutorizacionResponseDto": {
+        "type": "object",
+        "properties": {
+          "sub_actividad_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entrega_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number",
+            "minimum": 1,
+            "example": 3
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "AUDITORIA",
+              "REVISION"
+            ],
+            "example": "AUDITORIA"
+          },
+          "estado_anterior": {
+            "type": "string",
+            "enum": [
+              "SIN_EMPEZAR",
+              "SOLICITADO",
+              "EN_PROGRESO",
+              "EN_REVISION",
+              "DEVUELTA",
+              "CONCLUIDA"
+            ],
+            "example": "EN_REVISION"
+          },
+          "estado_nuevo": {
+            "type": "string",
+            "enum": [
+              "SIN_EMPEZAR",
+              "SOLICITADO",
+              "EN_PROGRESO",
+              "EN_REVISION",
+              "DEVUELTA",
+              "CONCLUIDA"
+            ],
+            "example": "CONCLUIDA"
+          },
+          "estado_dictamen": {
+            "type": "string",
+            "enum": [
+              "EN_REVISION",
+              "DEVUELTA_CON_OBSERVACIONES",
+              "APROBADA"
+            ],
+            "example": "APROBADA"
+          },
+          "autorizada_con_pendientes": {
+            "type": "boolean",
+            "example": false
+          },
+          "comentario_dictamen": {
+            "type": "string",
+            "nullable": true,
+            "example": "Todas las observaciones fueron solventadas conforme a la normativa."
+          },
+          "fecha_dictamen": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-15T18:40:00.000Z"
+          },
+          "dictaminado_por": {
+            "$ref": "#/components/schemas/DictaminadorResumenDto"
+          },
+          "porcentaje_global_actividad": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Nuevo porcentaje global recalculado de la Actividad padre.",
+            "example": 100
+          },
+          "resumen_observaciones": {
+            "$ref": "#/components/schemas/ResumenObservacionesDto"
+          },
+          "observaciones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObservacionSupervisionDto"
+            }
+          },
+          "mensaje": {
+            "type": "string",
+            "example": "La subactividad ha sido autorizada y concluida exitosamente."
+          }
+        },
+        "required": [
+          "sub_actividad_id",
+          "entrega_id",
+          "version",
+          "tipo",
+          "estado_anterior",
+          "estado_nuevo",
+          "estado_dictamen",
+          "autorizada_con_pendientes",
+          "comentario_dictamen",
+          "fecha_dictamen",
+          "dictaminado_por",
+          "porcentaje_global_actividad",
+          "resumen_observaciones",
+          "observaciones",
+          "mensaje"
         ]
       },
       "ActividadesResumenDto": {
