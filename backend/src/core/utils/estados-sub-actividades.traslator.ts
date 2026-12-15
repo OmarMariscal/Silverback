@@ -1,6 +1,7 @@
 import {
   EstadoArchivoEvidencia,
   EstadoDictamen,
+  EstadoSolvencia,
   EstadoSubActividad,
   TipoActividad,
 } from '@prisma/client';
@@ -8,6 +9,7 @@ import { EstadosActividades } from '@domain/actividad/estados-actividades.enum';
 import { TipoSubActividad } from '@domain/actividad/tipos-de-actividades.enum';
 import { EstadosArchivoEvidencia } from '@domain/actividad/estados-archivo-evidencia.enum';
 import { EstadosDictamen } from '@domain/actividad/estados-dictamen.enum';
+import { EstadosSolvencia } from '@domain/actividad/estados-solvencia.enum';
 
 export const MAPA_ESTADOS_SUBACTIVIDADES_A_DOMINIO: Record<
   EstadoSubActividad,
@@ -87,6 +89,27 @@ export const MAPA_ESTADO_DICTAMEN_A_PRISMA: Record<
   [EstadosDictamen.APROBADA]: EstadoDictamen.APROBADA,
 };
 
+export const MAPA_ESTADO_SOLVENCIA_A_DOMINIO: Record<
+  EstadoSolvencia,
+  EstadosSolvencia
+> = {
+  [EstadoSolvencia.PENDIENTE]: EstadosSolvencia.NO_SOLVENTADA,
+  [EstadoSolvencia.NO_SOLVENTADA]: EstadosSolvencia.NO_SOLVENTADA,
+  [EstadoSolvencia.PARCIALMENTE_SOLVENTADA]:
+    EstadosSolvencia.PARCIALMENTE_SOLVENTADA,
+  [EstadoSolvencia.SOLVENTADA]: EstadosSolvencia.SOLVENTADA,
+};
+
+export const MAPA_ESTADO_SOLVENCIA_A_PRISMA: Record<
+  EstadosSolvencia,
+  EstadoSolvencia
+> = {
+  [EstadosSolvencia.NO_SOLVENTADA]: EstadoSolvencia.NO_SOLVENTADA,
+  [EstadosSolvencia.PARCIALMENTE_SOLVENTADA]:
+    EstadoSolvencia.PARCIALMENTE_SOLVENTADA,
+  [EstadosSolvencia.SOLVENTADA]: EstadoSolvencia.SOLVENTADA,
+};
+
 export const traducirEstadoSubActividadADominio = (
   estadoPrisma: EstadoSubActividad,
 ): EstadosActividades => {
@@ -131,4 +154,16 @@ export const traducirEstadoDictamenAPrisma = (
   estadoDominio: EstadosDictamen,
 ): EstadoDictamen => {
   return MAPA_ESTADO_DICTAMEN_A_PRISMA[estadoDominio];
+};
+
+export const traducirEstadoSolvenciaADominio = (
+  estadoPrisma: EstadoSolvencia,
+): EstadosSolvencia => {
+  return MAPA_ESTADO_SOLVENCIA_A_DOMINIO[estadoPrisma];
+};
+
+export const traducirEstadoSolvenciaAPrisma = (
+  estadoDominio: EstadosSolvencia,
+): EstadoSolvencia => {
+  return MAPA_ESTADO_SOLVENCIA_A_PRISMA[estadoDominio];
 };
