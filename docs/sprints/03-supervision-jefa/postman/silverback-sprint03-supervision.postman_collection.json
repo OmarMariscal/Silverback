@@ -1,0 +1,266 @@
+{
+  "info": {
+    "name": "Silverback Sprint 03 — Supervisión Multi-Jefa",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Colección alineada con JwtAuthGuard (x-mock-role / x-mock-user-id / x-mock-centro) y los 4 casos canónicos de seed.ts."
+  },
+  "header": [
+    { "key": "x-mock-role", "value": "{{x_mock_role}}" },
+    { "key": "x-mock-user-id", "value": "{{x_mock_user_id}}" },
+    { "key": "x-mock-centro", "value": "{{x_mock_centro}}" },
+    { "key": "Authorization", "value": "Bearer dev-mock-token" }
+  ],
+  "item": [
+    {
+      "name": "1. Supervisión y Dictamen (JEFA)",
+      "item": [
+        {
+          "name": "GET Vista Supervisión — Caso (b) AUDITORIA V3",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-mock-role", "value": "{{x_mock_role}}" },
+              { "key": "x-mock-user-id", "value": "{{x_mock_user_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sub-actividades/{{subActividadCasoB}}/vista-supervision",
+              "host": ["{{baseUrl}}"],
+              "path": ["sub-actividades", "{{subActividadCasoB}}", "vista-supervision"]
+            }
+          }
+        },
+        {
+          "name": "GET Vista Supervisión — Caso (c) REVISION V1",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-mock-role", "value": "{{x_mock_role}}" },
+              { "key": "x-mock-user-id", "value": "{{x_mock_user_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sub-actividades/{{subActividadCasoC}}/vista-supervision",
+              "host": ["{{baseUrl}}"],
+              "path": ["sub-actividades", "{{subActividadCasoC}}", "vista-supervision"]
+            }
+          }
+        },
+        {
+          "name": "GET Vista Supervisión — Caso (d) CONCLUIDA Salvedades",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-mock-role", "value": "{{x_mock_role}}" },
+              { "key": "x-mock-user-id", "value": "{{x_mock_user_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sub-actividades/{{subActividadCasoD}}/vista-supervision",
+              "host": ["{{baseUrl}}"],
+              "path": ["sub-actividades", "{{subActividadCasoD}}", "vista-supervision"]
+            }
+          }
+        },
+        {
+          "name": "GET Vista Supervisión — Caso JEFA_2 (CUCEA V2)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-mock-role", "value": "{{x_mock_role}}" },
+              { "key": "x-mock-user-id", "value": "{{x_mock_user_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sub-actividades/{{subActividadJefa2}}/vista-supervision",
+              "host": ["{{baseUrl}}"],
+              "path": ["sub-actividades", "{{subActividadJefa2}}", "vista-supervision"]
+            }
+          }
+        },
+        {
+          "name": "POST Devolver Caso (b) V3 (con reapertura + #4 nueva)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-mock-role", "value": "{{x_mock_role}}" },
+              { "key": "x-mock-user-id", "value": "{{x_mock_user_id}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"entrega_id\": \"{{entregaCasoBV3}}\",\n  \"comentario_dictamen\": \"Se solventó la #3; favor de completar el sello de la #2 y atender #4.\",\n  \"observaciones_arrastradas\": [\n    { \"numero_secuencia\": 1, \"descripcion\": \"Falta incluir la portada institucional firmada en las actas departamentales.\", \"estado_solvencia\": \"SOLVENTADA\" },\n    { \"numero_secuencia\": 2, \"descripcion\": \"Falta el sello del coordinador de Ciencias Computacionales.\", \"estado_solvencia\": \"PARCIALMENTE_SOLVENTADA\" },\n    { \"numero_secuencia\": 3, \"descripcion\": \"Fechas de corte corregidas adecuadamente en la pestaña 3.\", \"estado_solvencia\": \"SOLVENTADA\" }\n  ],\n  \"nuevas_observaciones\": [\n    { \"descripcion\": \"La hoja 2 de la cédula Excel presenta discrepancia en los nombres docentes.\", \"estado_solvencia\": \"NO_SOLVENTADA\" }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/sub-actividades/{{subActividadCasoB}}/dictamen/devolver",
+              "host": ["{{baseUrl}}"],
+              "path": ["sub-actividades", "{{subActividadCasoB}}", "dictamen", "devolver"]
+            }
+          }
+        },
+        {
+          "name": "POST Autorizar Caso (c) Limpia (REVISION V1)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-mock-role", "value": "{{x_mock_role}}" },
+              { "key": "x-mock-user-id", "value": "{{x_mock_user_id}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"entrega_id\": \"{{entregaCasoCV1}}\",\n  \"forzar_autorizacion_con_pendientes\": false,\n  \"comentario_dictamen\": \"Resguardos completos y debidamente firmados.\",\n  \"observaciones_arrastradas\": [],\n  \"nuevas_observaciones\": []\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/sub-actividades/{{subActividadCasoC}}/dictamen/autorizar",
+              "host": ["{{baseUrl}}"],
+              "path": ["sub-actividades", "{{subActividadCasoC}}", "dictamen", "autorizar"]
+            }
+          }
+        },
+        {
+          "name": "POST Autorizar Caso (b) Sin Confirmar Salvedades (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-mock-role", "value": "{{x_mock_role}}" },
+              { "key": "x-mock-user-id", "value": "{{x_mock_user_id}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"entrega_id\": \"{{entregaCasoBV3}}\",\n  \"forzar_autorizacion_con_pendientes\": false,\n  \"observaciones_arrastradas\": [\n    { \"numero_secuencia\": 1, \"descripcion\": \"Portada institucional firmada.\", \"estado_solvencia\": \"SOLVENTADA\" },\n    { \"numero_secuencia\": 2, \"descripcion\": \"Pendiente firma autógrafa.\", \"estado_solvencia\": \"NO_SOLVENTADA\" },\n    { \"numero_secuencia\": 3, \"descripcion\": \"Rango de fechas parcial.\", \"estado_solvencia\": \"PARCIALMENTE_SOLVENTADA\" }\n  ],\n  \"nuevas_observaciones\": []\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/sub-actividades/{{subActividadCasoB}}/dictamen/autorizar",
+              "host": ["{{baseUrl}}"],
+              "path": ["sub-actividades", "{{subActividadCasoB}}", "dictamen", "autorizar"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Contralor, Histórico y Tablas Multi-Jefa",
+      "item": [
+        {
+          "name": "GET Vista Entrega (Contralor) — Caso (b)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-mock-role", "value": "{{x_mock_role}}" },
+              { "key": "x-mock-user-id", "value": "{{x_mock_user_id}}" },
+              { "key": "x-mock-centro", "value": "{{x_mock_centro}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sub-actividades/{{subActividadCasoB}}/vista-entrega",
+              "host": ["{{baseUrl}}"],
+              "path": ["sub-actividades", "{{subActividadCasoB}}", "vista-entrega"]
+            }
+          }
+        },
+        {
+          "name": "GET Historial Versiones — Caso (b)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-mock-role", "value": "{{x_mock_role}}" },
+              { "key": "x-mock-user-id", "value": "{{x_mock_user_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sub-actividades/{{subActividadCasoB}}/historial",
+              "host": ["{{baseUrl}}"],
+              "path": ["sub-actividades", "{{subActividadCasoB}}", "historial"]
+            }
+          }
+        },
+        {
+          "name": "GET Detalle Versión V2 Inmutable — Caso (b)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-mock-role", "value": "{{x_mock_role}}" },
+              { "key": "x-mock-user-id", "value": "{{x_mock_user_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sub-actividades/{{subActividadCasoB}}/versiones/{{entregaCasoBV2}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["sub-actividades", "{{subActividadCasoB}}", "versiones", "{{entregaCasoBV2}}"]
+            }
+          }
+        },
+        {
+          "name": "GET Link Descarga PDF Inline — Caso (b) V3",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-mock-role", "value": "{{x_mock_role}}" },
+              { "key": "x-mock-user-id", "value": "{{x_mock_user_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sub-actividades/{{subActividadCasoB}}/versiones/{{entregaCasoBV3}}/evidencias/{{evidenciaCasoBV3Pdf}}/link-descarga?modo=inline",
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "sub-actividades",
+                "{{subActividadCasoB}}",
+                "versiones",
+                "{{entregaCasoBV3}}",
+                "evidencias",
+                "{{evidenciaCasoBV3Pdf}}",
+                "link-descarga"
+              ],
+              "query": [
+                { "key": "modo", "value": "inline" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET Supervisión Centros POA",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-mock-role", "value": "{{x_mock_role}}" },
+              { "key": "x-mock-user-id", "value": "{{x_mock_user_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/poas/supervision/centros",
+              "host": ["{{baseUrl}}"],
+              "path": ["poas", "supervision", "centros"]
+            }
+          }
+        },
+        {
+          "name": "GET Directorio Paginado (Página 1)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-mock-role", "value": "{{x_mock_role}}" },
+              { "key": "x-mock-user-id", "value": "{{x_mock_user_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/actividades/directorio?page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["actividades", "directorio"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET Dashboard Jefa",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-mock-role", "value": "{{x_mock_role}}" },
+              { "key": "x-mock-user-id", "value": "{{x_mock_user_id}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/dashboard/jefa",
+              "host": ["{{baseUrl}}"],
+              "path": ["dashboard", "jefa"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
