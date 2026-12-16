@@ -50,7 +50,15 @@ export type EstadoArchivoAPI = 'PENDIENTE' | 'BORRADOR' | 'ENVIADO';
 // 2. ENDPOINT: GET /api/v1/sub-actividades/:subActividadId/vista-entrega
 // =========================================================================
 
+export interface DictaminadorResumenApiDto {
+  id: string;
+  nombre_completo: string;
+}
+
 export interface MetaCabeceraSubActividadDto {
+  actividad_id?: string;
+  actividad_folio?: string;
+  actividad_titulo?: string;
   folio: string; // Ej: "05.1"
   titulo: string; // Ej: "Verificación de reportes de asistencia..."
   centro_clave: string; // Ej: "CUCEI"
@@ -71,9 +79,21 @@ export interface SolicitarOficioResponse {
 
 export interface ObservacionActivaDto {
   id: string; // UUID de la observación
-  correlativo: string; // Ej: "Observación #2"
-  estado: EstadoSolvenciaAPI; // "NO_SOLVENTADA" | "PARCIALMENTE_SOLVENTADA" | ...
+  numero_secuencia?: number; // Correlativo estable (#1, #2, #3...)
+  correlativo: string; // Ej: "Observación #2" o "Recomendación #2"
+  estado: EstadoSolvenciaAPI; // "NO_SOLVENTADA" | "PARCIALMENTE_SOLVENTADA" | "SOLVENTADA"
   descripcion: string; // Detalle emitido por la Jefatura
+  version_origen?: number; // Versión donde nació el hallazgo
+  version_solventada?: number | null; // Versión donde se solventó (null si abierta)
+}
+
+export interface UltimaResolucionResumenDto {
+  version: number;
+  estado_dictamen: EstadoDictamenAPI;
+  comentario_dictamen: string | null;
+  autorizada_con_pendientes: boolean;
+  fecha_dictamen: string | null;
+  dictaminado_por: DictaminadorResumenApiDto | null;
 }
 
 export interface DetallesOperacionSubActividadDto {
@@ -83,7 +103,7 @@ export interface DetallesOperacionSubActividadDto {
     fin: string; // ISO 8601, ej. "2026-02-15T00:00:00Z"
   };
   duracion_estimada_semanas: number; // Ej: 4
-  cierre_global_poa: string; // ISO 8601, ej. "2026-12-31T00:00:00Z"
+  cierre_global_poa: string | null; // ISO 8601, ej. "2026-12-31T23:59:59Z"
 }
 
 export interface EvidenciaBorradorDto {
@@ -100,12 +120,15 @@ export interface BuzonBorradorDto {
 
 export interface ItemHistorialResumenDto {
   id: string; // UUID de la entrega o versión
+  version?: number; // Número secuencial de la versión (1, 2, 3...)
   estado_operativo: EstadoSubActividadAPI | EstadoDictamenAPI; // Ej: "DEVUELTA" | "EN_REVISION"
+  estado_dictamen?: EstadoDictamenAPI;
   etiqueta: string; // Ej: "Devuelto con Observaciones", "Enviado a Revisión (V2)"
   fecha: string; // ISO 8601
   es_version_actual: boolean;
   tiene_observaciones?: boolean;
   tiene_archivos_subidos?: boolean;
+  autorizada_con_pendientes?: boolean;
 }
 
 /**
@@ -114,6 +137,8 @@ export interface ItemHistorialResumenDto {
 export interface VistaEntregaSubActividadResponse {
   meta_cabecera: MetaCabeceraSubActividadDto;
   observaciones_activas: ObservacionActivaDto[];
+  observaciones_solventadas?: ObservacionActivaDto[];
+  ultima_resolucion?: UltimaResolucionResumenDto | null;
   detalles_operacion: DetallesOperacionSubActividadDto;
   buzon_borrador: BuzonBorradorDto;
   historial_versiones: ItemHistorialResumenDto[];
@@ -195,11 +220,14 @@ export interface VersionHistorialItemDto {
   id_version: string;
   numero_version: number;
   titulo_evento: string; // Ej: "Devuelto con Observaciones"
-  estado: string; // "DEVUELTA" | "EN_REVISION" | "APROBADA"
+  estado: string; // "DEVUELTA" | "EN_REVISION" | "CONCLUIDA"
+  estado_dictamen?: EstadoDictamenAPI;
+  autorizada_con_pendientes?: boolean;
   fecha_evento: string; // ISO 8601
 }
 
 export interface HistorialVersionesResponse {
+  tipo?: TipoSubActividadAPI;
   data: VersionHistorialItemDto[];
 }
 
@@ -210,6 +238,8 @@ export interface EvidenciaVersionHistoricaDto {
   id: string;
   nombre: string;
   peso_formateado: string; // Ej: "1.4 MB"
+  tipo_mime?: string; // Ej: "application/pdf"
+  permite_previsualizacion?: boolean; // True si se puede renderizar inline
   fecha_subida: string; // ISO 8601
 }
 
@@ -219,7 +249,11 @@ export interface EvidenciaVersionHistoricaDto {
 export interface ObservacionVersionHistoricaDto {
   id: string;
   numero: number; // Ej: 1
+  correlativo?: string; // Ej: "Observación #1" o "Recomendación #1"
   texto: string; // Contenido textual de la observación
+  estado_solvencia?: EstadoSolvenciaAPI;
+  version_origen?: number;
+  version_solventada?: number | null;
 }
 
 /**
@@ -227,16 +261,23 @@ export interface ObservacionVersionHistoricaDto {
  * Detalle completo inmutable de una entrega anterior
  */
 export interface DetalleVersionHistoricaResponse {
+  actividad_folio?: string;
+  actividad_titulo?: string;
   folio: string; // Ej: "05.1"
   centro_clave: string; // Ej: "CUCEI"
   titulo_subactividad: string;
+  tipo?: TipoSubActividadAPI;
   version_visualizada: number; // Ej: 2
   es_version_actual: boolean; // false
   fecha_envio_contralor: string; // ISO 8601
   mensaje_envio: string | null;
   evidencias: EvidenciaVersionHistoricaDto[];
-  resolucion_estado: string; // Ej: "DEVUELTA", "APROBADA"
+  resolucion_estado: string | null; // Ej: "DEVUELTA", "CONCLUIDA", "EN_REVISION"
+  estado_dictamen?: EstadoDictamenAPI;
+  autorizada_con_pendientes?: boolean;
+  comentario_dictamen?: string | null;
   fecha_dictamen: string | null; // ISO 8601
+  dictaminado_por?: DictaminadorResumenApiDto | null;
   observaciones: ObservacionVersionHistoricaDto[];
 }
 
@@ -244,6 +285,8 @@ export interface DetalleVersionHistoricaResponse {
  * GET /api/v1/sub-actividades/:subActividadId/versiones/:versionId/evidencias/:archivoId/link-descarga
  */
 export interface LinkDescargaEvidenciaResponse {
-  url_descarga_efimera: string; // URL firmada GET temporal para descargar desde S3
+  url_descarga_efimera: string; // URL firmada GET temporal para descargar o previsualizar desde S3
+  modo?: 'attachment' | 'inline';
+  expira_en_segundos?: number;
 }
 
