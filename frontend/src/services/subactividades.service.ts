@@ -22,6 +22,8 @@ import type {
 import type {
   LinkDescargaContratoDto,
   LinkDescargaModoApi,
+  VersionDetalleContratoDto,
+  VistaEntregaContratoDto,
 } from '@/types/subactividades-supervision-api';
 
 // =========================================================================
@@ -226,12 +228,28 @@ export const subactividadesService = {
       );
       return response.data;
     } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 403) {
+        throw error;
+      }
       console.warn(
         `[subactividadesService] API no disponible para /vista-entrega de ${subActividadId}. Usando mock de desarrollo.`,
         error,
       );
       return MOCK_VISTA_ENTREGA;
     }
+  },
+
+  /**
+   * 1.1 GET /api/v1/sub-actividades/:subActividadId/vista-entrega (Contract-First estricto)
+   * Llamada tipada directo contra el contrato generado de OpenAPI (Stoplight Prism / NestJS).
+   */
+  getVistaEntrega: async (
+    subActividadId: string,
+  ): Promise<VistaEntregaContratoDto> => {
+    const response = await api.get<VistaEntregaContratoDto>(
+      `/sub-actividades/${subActividadId}/vista-entrega`,
+    );
+    return response.data;
   },
 
   /**
@@ -458,6 +476,20 @@ export const subactividadesService = {
       );
       return MOCK_VERSION_HISTORICA_1;
     }
+  },
+
+  /**
+   * 8.1 GET /api/v1/sub-actividades/:subActividadId/versiones/:versionId (Contract-First estricto)
+   * Consulta el snapshot inmutable tipado estrictamente con el contrato generado de OpenAPI.
+   */
+  getVersionDetalle: async (
+    subActividadId: string,
+    versionId: string,
+  ): Promise<VersionDetalleContratoDto> => {
+    const response = await api.get<VersionDetalleContratoDto>(
+      `/sub-actividades/${subActividadId}/versiones/${versionId}`,
+    );
+    return response.data;
   },
 
   /**

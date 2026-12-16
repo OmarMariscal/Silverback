@@ -194,9 +194,13 @@ export const useSubActividadEntregaStore = create<SubActividadesEntregaState>((s
       });
     } catch (error) {
       console.error('Error al inicializar vista de subactividad:', error);
+      const err = extraerErrorApi(error);
       set({
         estaCargando: false,
-        mensajeError: 'No fue posible cargar los detalles de la subactividad.',
+        mensajeError:
+          err.statusCode === 403 || err.violationCode === 'ACCESO_DENEGADO'
+            ? err.message
+            : 'No fue posible cargar los detalles de la subactividad.',
       });
     }
   },
@@ -469,9 +473,13 @@ export const useSubActividadEntregaStore = create<SubActividadesEntregaState>((s
       });
     } catch (error) {
       console.error('Error al cargar versión histórica:', error);
+      const err = extraerErrorApi(error);
       set({
         cargandoVersionHistorica: false,
-        mensajeError: 'No se pudo cargar la versión histórica seleccionada.',
+        mensajeError:
+          err.statusCode === 403 || err.violationCode === 'ACCESO_DENEGADO'
+            ? err.message
+            : 'No se pudo cargar la versión histórica seleccionada.',
       });
     }
   },

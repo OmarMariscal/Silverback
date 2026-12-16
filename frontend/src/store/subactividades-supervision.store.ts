@@ -235,7 +235,7 @@ function aplicarDictamenEnVistaRaw(
     respuesta.estado_dictamen === 'APROBADA'
       ? autorizadaConPendientes
         ? `Aprobado con Salvedades (V${respuesta.version})`
-        : `Aprobado y Concluido (V${respuesta.version})`
+        : `Aprobado (V${respuesta.version})`
       : respuesta.tipo === 'REVISION'
         ? `Devuelto con Recomendaciones (V${respuesta.version})`
         : `Devuelto con Observaciones (V${respuesta.version})`;
@@ -905,12 +905,12 @@ export const useSupervisionStore = create<SupervisionSubActividadState>((set, ge
     });
 
     try {
-      const detalle = await subactividadesService.obtenerDetalleVersionHistorica(
+      const detalle = await subactividadesService.getVersionDetalle(
         subActividadId,
         versionId,
       );
       set({
-        versionHistoricaDetalleRaw: detalle as unknown as VersionDetalleContratoDto,
+        versionHistoricaDetalleRaw: detalle,
         estaCargandoVersionHistorica: false,
       });
     } catch (error) {

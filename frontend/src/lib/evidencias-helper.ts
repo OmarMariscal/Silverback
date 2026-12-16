@@ -11,16 +11,53 @@ import type {
   LinkDescargaModoApi,
 } from '@/types/subactividades-supervision-api';
 
+export interface EvidenciaIdentificadores {
+  subActividadId: string;
+  versionId: string;
+  archivoId: string;
+}
+
 /**
  * Solicita una Pre-Signed URL temporal al backend y abre (inline) o descarga (attachment) la evidencia.
+ * Soporta tanto argumentos posicionales (backlog.md) como un objeto de identificadores (Notion).
  * Propaga cualquier error HTTP (ej. 403 ACCESO_DENEGADO o 404) para que el store llamador muestre feedback.
  */
 export async function abrirODescargarEvidencia(
   subActividadId: string,
   versionId: string,
   archivoId: string,
-  modo: LinkDescargaModoApi = 'attachment',
+  modo?: LinkDescargaModoApi,
+): Promise<LinkDescargaContratoDto>;
+export async function abrirODescargarEvidencia(
+  ids: EvidenciaIdentificadores,
+  modo?: LinkDescargaModoApi,
+): Promise<LinkDescargaContratoDto>;
+export async function abrirODescargarEvidencia(
+  subActividadIdOrIds: string | EvidenciaIdentificadores,
+  versionIdOrModo?: string | LinkDescargaModoApi,
+  archivoIdArg?: string,
+  modoArg: LinkDescargaModoApi = 'attachment',
 ): Promise<LinkDescargaContratoDto> {
+  let subActividadId: string;
+  let versionId: string;
+  let archivoId: string;
+  let modo: LinkDescargaModoApi;
+
+  if (typeof subActividadIdOrIds === 'object') {
+    subActividadId = subActividadIdOrIds.subActividadId;
+    versionId = subActividadIdOrIds.versionId;
+    archivoId = subActividadIdOrIds.archivoId;
+    modo =
+      versionIdOrModo === 'inline' || versionIdOrModo === 'attachment'
+        ? versionIdOrModo
+        : 'attachment';
+  } else {
+    subActividadId = subActividadIdOrIds;
+    versionId = versionIdOrModo ?? '';
+    archivoId = archivoIdArg ?? '';
+    modo = modoArg;
+  }
+
   const esNavegador = typeof window !== 'undefined';
 
   // Para modo inline, abrir la pestaña antes del fetch asíncrono evita que el navegador bloquee el pop-up
