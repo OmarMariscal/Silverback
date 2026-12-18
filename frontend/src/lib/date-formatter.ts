@@ -36,12 +36,26 @@ function extraerPartes(
   return partes;
 }
 
+// Detecta fechas puras de calendario sin hora significativa ("YYYY-MM-DD" o "YYYY-MM-DDT00:00:00(.000)Z")
+// para evitar que el desplazamiento GMT-6 retroceda un día (ej. "2026-01-15T00:00:00.000Z" -> "15/01/2026").
+const REGEX_FECHA_CALENDARIO_UTC =
+  /^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.0+)?Z)?$/;
+
 /**
  * Convierte una fecha ISO 8601 UTC al formato institucional DD/MM/AAAA en GMT-6.
+ * Preserva fechas de calendario puras a medianoche UTC (ej. periodo_ejecucion) sin restar un día.
+ * Ejemplo: "2026-01-15T00:00:00.000Z" -> "15/01/2026"
  * Ejemplo: "2026-10-14T16:15:00.000Z" -> "14/10/2026"
  */
 export function formatearFechaLatam(fechaIso?: string | null): string {
   if (!fechaIso) return 'N/A';
+
+  const matchCalendario = REGEX_FECHA_CALENDARIO_UTC.exec(fechaIso.trim());
+  if (matchCalendario) {
+    const [, year, month, day] = matchCalendario;
+    return `${day}/${month}/${year}`;
+  }
+
   const fecha = new Date(fechaIso);
   if (Number.isNaN(fecha.getTime())) return fechaIso;
 
@@ -93,14 +107,30 @@ export function formatearRangoFechasLatam(
  */
 export function calcularDiasParaCierre(fechaIso?: string | null): number {
   if (!fechaIso) return 999;
+
+  const pHoy = extraerPartes(formateadorFecha, new Date());
+  const utcHoy = Date.UTC(
+    Number(pHoy.year),
+    Number(pHoy.month) - 1,
+    Number(pHoy.day),
+  );
+
+  const matchCalendario = REGEX_FECHA_CALENDARIO_UTC.exec(fechaIso.trim());
+  if (matchCalendario) {
+    const [, year, month, day] = matchCalendario;
+    const utcObj = Date.UTC(Number(year), Number(month) - 1, Number(day));
+    return Math.round((utcObj - utcHoy) / (1000 * 60 * 60 * 24));
+  }
+
   const objetivo = new Date(fechaIso);
   if (Number.isNaN(objetivo.getTime())) return 999;
 
-  const pHoy = extraerPartes(formateadorFecha, new Date());
   const pObj = extraerPartes(formateadorFecha, objetivo);
-
-  const utcHoy = Date.UTC(Number(pHoy.year), Number(pHoy.month) - 1, Number(pHoy.day));
-  const utcObj = Date.UTC(Number(pObj.year), Number(pObj.month) - 1, Number(pObj.day));
+  const utcObj = Date.UTC(
+    Number(pObj.year),
+    Number(pObj.month) - 1,
+    Number(pObj.day),
+  );
 
   return Math.round((utcObj - utcHoy) / (1000 * 60 * 60 * 24));
 }

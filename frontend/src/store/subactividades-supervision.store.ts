@@ -6,6 +6,7 @@
 //   - La adaptación DTO -> UI se ejecuta en src/hooks/use-supervision-subactividad.ts con useMemo.
 
 import { create } from 'zustand';
+import { abrirODescargarEvidencia } from '@/lib/evidencias-helper';
 import { extraerErrorApi } from '@/services/api';
 import {
   subactividadesSupervisionService,
@@ -234,7 +235,7 @@ function aplicarDictamenEnVistaRaw(
     respuesta.estado_dictamen === 'APROBADA'
       ? autorizadaConPendientes
         ? `Aprobado con Salvedades (V${respuesta.version})`
-        : `Aprobado y Concluido (V${respuesta.version})`
+        : `Aprobado (V${respuesta.version})`
       : respuesta.tipo === 'REVISION'
         ? `Devuelto con Recomendaciones (V${respuesta.version})`
         : `Devuelto con Observaciones (V${respuesta.version})`;
@@ -859,12 +860,6 @@ export const useSupervisionStore = create<SupervisionSubActividadState>((set, ge
 
     if (!subActividadId || !versionId) return;
 
-    // Para previsualización inline, abrir la pestaña sincrónicamente evita bloqueos de pop-up
-    const ventanaPreview =
-      modo === 'inline' && typeof window !== 'undefined'
-        ? window.open('', '_blank', 'noopener,noreferrer')
-        : null;
-
     set(
       modo === 'inline'
         ? { evidenciaPreviewCargandoId: archivoId, errorValidacion: null }
@@ -872,32 +867,8 @@ export const useSupervisionStore = create<SupervisionSubActividadState>((set, ge
     );
 
     try {
-      const resp = await subactividadesService.getLinkEvidencia(
-        subActividadId,
-        versionId,
-        archivoId,
-        modo,
-      );
-
-      if (typeof window !== 'undefined' && resp.url_descarga_efimera) {
-        if (modo === 'inline') {
-          if (ventanaPreview) {
-            ventanaPreview.location.href = resp.url_descarga_efimera;
-          } else {
-            window.open(resp.url_descarga_efimera, '_blank', 'noopener,noreferrer');
-          }
-        } else {
-          const enlace = document.createElement('a');
-          enlace.href = resp.url_descarga_efimera;
-          enlace.target = '_blank';
-          enlace.rel = 'noopener noreferrer';
-          document.body.appendChild(enlace);
-          enlace.click();
-          document.body.removeChild(enlace);
-        }
-      }
+      await abrirODescargarEvidencia(subActividadId, versionId, archivoId, modo);
     } catch (error) {
-      if (ventanaPreview) ventanaPreview.close();
       const err = extraerErrorApi(error);
       if (err.statusCode === 403 || err.violationCode === 'ACCESO_DENEGADO') {
         set({
@@ -934,12 +905,12 @@ export const useSupervisionStore = create<SupervisionSubActividadState>((set, ge
     });
 
     try {
-      const detalle = await subactividadesService.obtenerDetalleVersionHistorica(
+      const detalle = await subactividadesService.getVersionDetalle(
         subActividadId,
         versionId,
       );
       set({
-        versionHistoricaDetalleRaw: detalle as unknown as VersionDetalleContratoDto,
+        versionHistoricaDetalleRaw: detalle,
         estaCargandoVersionHistorica: false,
       });
     } catch (error) {

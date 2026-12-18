@@ -7,12 +7,16 @@
 // Backend -> services/api.ts -> services/*.service.ts -> services/*.adapter.ts -> store/*.store.ts
 
 import { create } from 'zustand';
+import { extraerErrorApi } from '@/services/api';
+import { abrirODescargarEvidencia } from '@/lib/evidencias-helper';
 import { subactividadesService } from '@/services/subactividades.service';
 import {
   validarArchivoCarga,
   sanitizarNombreArchivo,
   adaptarCabeceraSubActividadUI,
   adaptarObservacionesActivasUI,
+  adaptarObservacionesSolventadasUI,
+  adaptarUltimaResolucionUI,
   adaptarDetallesOperacionUI,
   adaptarEvidenciasBorradorUI,
   determinarModoBuzonUI,
@@ -23,17 +27,20 @@ import type {
   VistaEntregaSubActividadResponse,
   DetalleVersionHistoricaResponse,
   ItemHistorialResumenDto,
+  TipoSubActividadAPI,
 } from '@/types/subactividades-api';
 import type {
   CabeceraSubActividadProps,
   DetallesOperacionUI,
   ObservacionActivaUI,
+  UltimaResolucionUI,
   ArchivoEvidenciaUI,
   ModoBuzonEvidencias,
   NodoLineaTiempoHistorialUI,
   PanelVersionHistoricaDetalleProps,
   SubActividadEntregaViewModel,
 } from '@/types/subactividades-contratos';
+import type { ObservacionSolventadaUI } from '@/types/subactividades-supervision-contratos';
 
 interface SubActividadesEntregaState {
   // --- A. IDENTIFICADOR Y ESTADOS ADAPTADOS A CONTRATOS UI ---
@@ -41,9 +48,12 @@ interface SubActividadesEntregaState {
   vistaRaw: VistaEntregaSubActividadResponse | null; // Guardado de referencia para re-cálculos locales
 
   // Contratos de UI guardados directamente en el Store
+  tipoActividad: TipoSubActividadAPI;
   cabecera: CabeceraSubActividadProps | null;
   detallesOperacion: DetallesOperacionUI | null;
   observacionesActivas: ObservacionActivaUI[];
+  observacionesSolventadas: ObservacionSolventadaUI[];
+  ultimaResolucion: UltimaResolucionUI | null;
   archivosEnBuzon: ArchivoEvidenciaUI[];
   comentariosEntrega: string;
   modoBuzon: ModoBuzonEvidencias;
@@ -72,6 +82,7 @@ interface SubActividadesEntregaState {
   enviarSubactividadRevision: () => Promise<boolean>;
   seleccionarVersionHistorica: (versionId: string) => Promise<void>;
   volverAVersionActual: () => void;
+  previsualizarEvidencia: (archivoId: string) => Promise<void>;
   descargarEvidencia: (archivoId: string) => Promise<void>;
   solicitarOficioInicio: () => Promise<boolean>;
 
@@ -84,9 +95,12 @@ export const useSubActividadEntregaStore = create<SubActividadesEntregaState>((s
   subActividadId: null,
   vistaRaw: null,
 
+  tipoActividad: 'AUDITORIA',
   cabecera: null,
   detallesOperacion: null,
   observacionesActivas: [],
+  observacionesSolventadas: [],
+  ultimaResolucion: null,
   archivosEnBuzon: [],
   comentariosEntrega: '',
   modoBuzon: 'CARGA',
@@ -131,21 +145,29 @@ export const useSubActividadEntregaStore = create<SubActividadesEntregaState>((s
       ]);
 
       // 2. Adaptadores: transformación pura DTO (snake_case) -> Contrato UI (camelCase)
-      const tipo = data.meta_cabecera.tipo;
+      const tipo = data.meta_cabecera.tipo || historialData?.tipo || 'AUDITORIA';
       const cabecera = adaptarCabeceraSubActividadUI(data.meta_cabecera, data.detalles_operacion);
       const detallesOperacion = adaptarDetallesOperacionUI(data.detalles_operacion, tipo);
-      const observacionesActivas = adaptarObservacionesActivasUI(data.observaciones_activas);
+      const observacionesActivas = adaptarObservacionesActivasUI(data.observaciones_activas, tipo);
+      const observacionesSolventadas = adaptarObservacionesSolventadasUI(
+        data.observaciones_solventadas,
+        tipo,
+      );
+      const ultimaResolucion = adaptarUltimaResolucionUI(data.ultima_resolucion);
       const archivosEnBuzon = adaptarEvidenciasBorradorUI(data.buzon_borrador?.evidencias || []);
       const modoBuzon = determinarModoBuzonUI(data.detalles_operacion.estado_actual, tipo);
       
       // Si el endpoint /historial devolvió datos específicos, los usamos; si no, los de la vista entrega
-      const listaHistorial = historialData?.data
+      const listaHistorial: ItemHistorialResumenDto[] = historialData?.data
         ? historialData.data.map((h) => ({
             id: h.id_version,
+            version: h.numero_version,
             estado_operativo: h.estado as ItemHistorialResumenDto['estado_operativo'],
+            estado_dictamen: h.estado_dictamen,
             etiqueta: h.titulo_evento,
             fecha: h.fecha_evento,
             es_version_actual: h.numero_version === data.meta_cabecera.version_actual,
+            autorizada_con_pendientes: h.autorizada_con_pendientes,
           }))
         : data.historial_versiones;
 
@@ -158,9 +180,12 @@ export const useSubActividadEntregaStore = create<SubActividadesEntregaState>((s
       // 3. Set: guardar estado adaptado tipado con contratos UI
       set({
         vistaRaw: data,
+        tipoActividad: tipo,
         cabecera,
         detallesOperacion,
         observacionesActivas,
+        observacionesSolventadas,
+        ultimaResolucion,
         archivosEnBuzon,
         comentariosEntrega: data.buzon_borrador?.comentarios_entrega || '',
         modoBuzon,
@@ -169,9 +194,13 @@ export const useSubActividadEntregaStore = create<SubActividadesEntregaState>((s
       });
     } catch (error) {
       console.error('Error al inicializar vista de subactividad:', error);
+      const err = extraerErrorApi(error);
       set({
         estaCargando: false,
-        mensajeError: 'No fue posible cargar los detalles de la subactividad.',
+        mensajeError:
+          err.statusCode === 403 || err.violationCode === 'ACCESO_DENEGADO'
+            ? err.message
+            : 'No fue posible cargar los detalles de la subactividad.',
       });
     }
   },
@@ -412,6 +441,7 @@ export const useSubActividadEntregaStore = create<SubActividadesEntregaState>((s
       const versionHistoricaDetalle = adaptarDetalleVersionHistoricaUI(
         detalleRaw,
         (archivoId) => get().descargarEvidencia(archivoId),
+        (archivoId) => get().previsualizarEvidencia(archivoId),
       );
 
       // Actualizar nodos en la línea de tiempo
@@ -443,9 +473,13 @@ export const useSubActividadEntregaStore = create<SubActividadesEntregaState>((s
       });
     } catch (error) {
       console.error('Error al cargar versión histórica:', error);
+      const err = extraerErrorApi(error);
       set({
         cargandoVersionHistorica: false,
-        mensajeError: 'No se pudo cargar la versión histórica seleccionada.',
+        mensajeError:
+          err.statusCode === 403 || err.violationCode === 'ACCESO_DENEGADO'
+            ? err.message
+            : 'No se pudo cargar la versión histórica seleccionada.',
       });
     }
   },
@@ -478,7 +512,54 @@ export const useSubActividadEntregaStore = create<SubActividadesEntregaState>((s
     });
   },
 
-  // 8. Descargar una evidencia (con enlace temporal de S3 - Criterios Tarea-12)
+  // 8. Previsualizar una evidencia inline (PDFs en nueva pestaña sin bloqueo de pop-up — US_07)
+  previsualizarEvidencia: async (archivoId: string) => {
+    const { subActividadId, versionHistoricaActivaId, versionHistoricaDetalle } = get();
+    if (!subActividadId || !versionHistoricaActivaId) return;
+
+    if (versionHistoricaDetalle) {
+      set({
+        versionHistoricaDetalle: {
+          ...versionHistoricaDetalle,
+          evidencias: versionHistoricaDetalle.evidencias.map((e) =>
+            e.id === archivoId ? { ...e, estaCargandoPreview: true } : e,
+          ),
+        },
+      });
+    }
+
+    try {
+      await abrirODescargarEvidencia(
+        subActividadId,
+        versionHistoricaActivaId,
+        archivoId,
+        'inline',
+      );
+    } catch (error) {
+      console.error('Error al previsualizar evidencia histórica:', error);
+      const err = extraerErrorApi(error);
+      set({
+        mensajeError:
+          err.statusCode === 403 || err.violationCode === 'ACCESO_DENEGADO'
+            ? 'Acceso denegado (403): Solo puedes previsualizar evidencias pertenecientes a tu centro o jurisdicción.'
+            : err.message || 'Ocurrió un error al generar el enlace de previsualización.',
+      });
+    } finally {
+      const { versionHistoricaDetalle: vActual } = get();
+      if (vActual) {
+        set({
+          versionHistoricaDetalle: {
+            ...vActual,
+            evidencias: vActual.evidencias.map((e) =>
+              e.id === archivoId ? { ...e, estaCargandoPreview: false } : e,
+            ),
+          },
+        });
+      }
+    }
+  },
+
+  // 8.1 Descargar una evidencia (con enlace temporal de S3 - Criterios Tarea-12 / US_07)
   descargarEvidencia: async (archivoId: string) => {
     const { subActividadId, versionHistoricaActivaId, versionHistoricaDetalle } = get();
     if (!subActividadId || !versionHistoricaActivaId) return;
@@ -496,35 +577,22 @@ export const useSubActividadEntregaStore = create<SubActividadesEntregaState>((s
     }
 
     try {
-      // 2. Fetch al endpoint link-descarga
-      const link = await subactividadesService.obtenerLinkDescargaEvidencia(
+      // 2 y 3. Usar helper compartido (fetch a link-descarga?modo=attachment + <a> dinámico)
+      await abrirODescargarEvidencia(
         subActividadId,
         versionHistoricaActivaId,
         archivoId,
+        'attachment',
       );
-
-      // 3. Forzar descarga nativa mediante un elemento <a> dinámico inyectado en el DOM con target="_blank"
-      if (link.url_descarga_efimera && typeof window !== 'undefined') {
-        const elementoA = document.createElement('a');
-        elementoA.href = link.url_descarga_efimera;
-        elementoA.target = '_blank';
-        elementoA.rel = 'noopener noreferrer';
-        document.body.appendChild(elementoA);
-        elementoA.click();
-        document.body.removeChild(elementoA);
-      }
     } catch (error) {
       console.error('Error al descargar evidencia histórica:', error);
       // 4. Manejo graceful de error 403 (autorización) u otros
-      const es403 =
-        typeof error === 'object' &&
-        error !== null &&
-        'response' in error &&
-        (error as { response?: { status?: number } }).response?.status === 403;
+      const err = extraerErrorApi(error);
       set({
-        mensajeError: es403
-          ? 'Acceso denegado (403): Solo puedes descargar evidencias pertenecientes a tu centro universitario.'
-          : 'Ocurrió un error al generar el enlace de descarga.',
+        mensajeError:
+          err.statusCode === 403 || err.violationCode === 'ACCESO_DENEGADO'
+            ? 'Acceso denegado (403): Solo puedes descargar evidencias pertenecientes a tu centro universitario.'
+            : err.message || 'Ocurrió un error al generar el enlace de descarga.',
       });
     } finally {
       // Remover spinner/loader
@@ -595,9 +663,12 @@ export const useSubActividadEntregaStore = create<SubActividadesEntregaState>((s
     const state = get();
     const {
       subActividadId,
+      tipoActividad,
       cabecera,
       detallesOperacion,
       observacionesActivas,
+      observacionesSolventadas,
+      ultimaResolucion,
       archivosEnBuzon,
       comentariosEntrega,
       modoBuzon,
@@ -620,12 +691,15 @@ export const useSubActividadEntregaStore = create<SubActividadesEntregaState>((s
     return {
       subActividadId,
       versionHistoricaSeleccionadaId: versionHistoricaActivaId,
+      tipoActividad,
       estaCargandoVista: estaCargando,
       estaCargandoVersionHistorica: cargandoVersionHistorica,
       mensajeError,
       cabecera,
       detallesOperacion,
       observacionesActivas,
+      observacionesSolventadas,
+      ultimaResolucion,
       buzon: {
         modo: modoBuzon,
         archivos: archivosEnBuzon,

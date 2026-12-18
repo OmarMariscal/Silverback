@@ -1,74 +1,59 @@
 // frontend/src/services/subactividades.adapter.ts
-// Este archivo contiene las funciones "traductoras" (Adaptadores) que convierten los datos crudos
-// de la API en formatos amigables y listos para pintar en la interfaz de React.
-// En palabras sencillas: Convierte fechas en texto legible (ej: "14 Oct 2026"), calcula los semáforos,
-// asigna colores a las observaciones, sanitiza nombres de archivo y valida el tamaño de 50MB.
+// Funciones puras (Adaptadores) que convierten los DTOs (snake_case) del módulo de entrega del Contralor
+// e histórico compartido a contratos UI (camelCase).
+// Aplica los estándares del Sprint 3:
+//   - Fechas en DD/MM/AAAA y zona horaria GMT-6 (America/Mexico_City) vía src/lib/date-formatter.ts
+//   - Semántica dinámica AUDITORIA (Observación/Obs) vs REVISION (Recomendación/Rec) vía src/lib/terminologia-actividad.ts
 
+import {
+  calcularDiasParaCierre,
+  formatearFechaHoraLatam,
+  formatearFechaLatam,
+  formatearRangoFechasLatam,
+} from '@/lib/date-formatter';
+import { obtenerTerminologiaActividad } from '@/lib/terminologia-actividad';
 import type {
   VistaEntregaSubActividadResponse,
   DetalleVersionHistoricaResponse,
   ObservacionActivaDto,
   EstadoSubActividadAPI,
+  EstadoSolvenciaAPI,
   TipoSubActividadAPI,
+  UltimaResolucionResumenDto,
 } from '@/types/subactividades-api';
 import {
   LIMITE_MAXIMO_PESO_BYTES,
   TIPOS_MIME_PERMITIDOS,
+  type ArchivoEvidenciaUI,
   type CabeceraSubActividadProps,
   type ObservacionActivaUI,
+  type UltimaResolucionUI,
   type DetallesOperacionUI,
   type NodoLineaTiempoHistorialUI,
   type PanelVersionHistoricaDetalleProps,
   type EvidenciaHistoricaItemUI,
+  type ObservacionHistoricaItemUI,
   type SemáforoSubActividadUI,
   type ModoBuzonEvidencias,
 } from '@/types/subactividades-contratos';
+import type { ObservacionSolventadaUI } from '@/types/subactividades-supervision-contratos';
 
 // ==========================================
 // 1. UTILIDADES Y FORMATEADORES AUXILIARES
 // ==========================================
 
-const MESES_CORTOS = [
-  'Ene',
-  'Feb',
-  'Mar',
-  'Abr',
-  'May',
-  'Jun',
-  'Jul',
-  'Ago',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dic',
-];
-
 /**
- * Convierte una fecha ISO a formato corto: "15 Ene 2026"
+ * Convierte una fecha ISO 8601 UTC al formato regional DD/MM/AAAA (GMT-6).
  */
 export const formatearFechaCorta = (fechaIso?: string | null): string => {
-  if (!fechaIso) return 'N/A';
-  const d = new Date(fechaIso);
-  if (Number.isNaN(d.getTime())) return fechaIso;
-  const dia = d.getUTCDate().toString().padStart(2, '0');
-  const mes = MESES_CORTOS[d.getUTCMonth()];
-  const anio = d.getUTCFullYear();
-  return `${dia} ${mes} ${anio}`;
+  return formatearFechaLatam(fechaIso);
 };
 
 /**
- * Convierte una fecha ISO a formato con hora: "14 Oct 2026, 16:30 hrs"
+ * Convierte una fecha ISO 8601 UTC al formato regional DD/MM/AAAA, HH:mm hrs (GMT-6).
  */
 export const formatearFechaConHora = (fechaIso?: string | null): string => {
-  if (!fechaIso) return 'N/A';
-  const d = new Date(fechaIso);
-  if (Number.isNaN(d.getTime())) return fechaIso;
-  const dia = d.getUTCDate().toString().padStart(2, '0');
-  const mes = MESES_CORTOS[d.getUTCMonth()];
-  const anio = d.getUTCFullYear();
-  const horas = d.getUTCHours().toString().padStart(2, '0');
-  const minutos = d.getUTCMinutes().toString().padStart(2, '0');
-  return `${dia} ${mes} ${anio}, ${horas}:${minutos} hrs`;
+  return formatearFechaHoraLatam(fechaIso);
 };
 
 /**
@@ -112,7 +97,6 @@ export const sanitizarNombreArchivo = (nombreOriginal: string): string => {
 export const validarArchivoCarga = (
   file: File,
 ): { esValido: boolean; error?: string } => {
-  // 1. Validación de peso
   if (file.size > LIMITE_MAXIMO_PESO_BYTES) {
     return {
       esValido: false,
@@ -120,9 +104,7 @@ export const validarArchivoCarga = (
     };
   }
 
-  // 2. Validación de tipo MIME
   const mimeValido = TIPOS_MIME_PERMITIDOS.includes(file.type);
-  // Fallback para archivos zip o de office si el navegador no detecta el MIME exacto
   const ext = file.name.split('.').pop()?.toLowerCase();
   const extensionPermitida = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'zip'].includes(
     ext || '',
@@ -151,22 +133,34 @@ export const obtenerTipoIconoArchivo = (
   return 'generico';
 };
 
+function mapearBadgeSolvencia(estado?: EstadoSolvenciaAPI): {
+  etiqueta: string;
+  color: 'red' | 'amber' | 'emerald' | 'slate';
+} {
+  switch (estado) {
+    case 'NO_SOLVENTADA':
+      return { color: 'red', etiqueta: 'No Solventada' };
+    case 'PARCIALMENTE_SOLVENTADA':
+      return { color: 'amber', etiqueta: 'Parcialmente Solventada' };
+    case 'SOLVENTADA':
+      return { color: 'emerald', etiqueta: 'Solventada' };
+    case 'PENDIENTE':
+    default:
+      return { color: 'slate', etiqueta: 'Pendiente de Revisión' };
+  }
+}
+
+function extraerNumeroDesdeCorrelativo(correlativo: string, fallback: number): number {
+  const match = correlativo.match(/(\d+)/);
+  return match ? Number(match[1]) : fallback;
+}
+
 // ==========================================
 // 2. ADAPTADORES DE COMPONENTES
 // ==========================================
 
 /**
  * Determina el modo en que se debe renderizar el buzón de evidencias según el estado y tipo de actividad
- * Si es AUDITORIA:
- * - SIN_EMPEZAR: 'REQUIERE_OFICIO'
- * - SOLICITADO: 'ESPERANDO_OFICIO'
- * - EN_PROGRESO / DEVUELTA: 'CARGA'
- * - EN_REVISION: 'BLOQUEADO'
- * - AUTORIZADA / CONCLUIDA: 'OCULTO'
- * Si es REVISION:
- * - SIN_EMPEZAR / SOLICITADO / EN_PROGRESO / DEVUELTA: 'CARGA'
- * - EN_REVISION: 'BLOQUEADO'
- * - AUTORIZADA / CONCLUIDA: 'OCULTO'
  */
 export const determinarModoBuzonUI = (
   estado: EstadoSubActividadAPI,
@@ -190,7 +184,6 @@ export const determinarModoBuzonUI = (
     }
   }
 
-  // REVISION
   switch (estado) {
     case 'SIN_EMPEZAR':
     case 'SOLICITADO':
@@ -207,7 +200,7 @@ export const determinarModoBuzonUI = (
 };
 
 /**
- * Adapta los metadatos de la cabecera de la subactividad (US_01)
+ * Adapta los metadatos de la cabecera de la subactividad (US_01 / US_07)
  */
 export const adaptarCabeceraSubActividadUI = (
   metaCabecera: VistaEntregaSubActividadResponse['meta_cabecera'],
@@ -215,11 +208,9 @@ export const adaptarCabeceraSubActividadUI = (
   esModoHistorico: boolean = false,
   versionVisualizada?: number,
 ): CabeceraSubActividadProps => {
-  const hoy = new Date();
-  const cierre = new Date(detallesOperacion.cierre_global_poa);
-  const diffTiempo = cierre.getTime() - hoy.getTime();
-  const diasRestantes = Math.ceil(diffTiempo / (1000 * 60 * 60 * 24));
+  const diasRestantes = calcularDiasParaCierre(detallesOperacion.cierre_global_poa);
   const tipo = metaCabecera.tipo || 'AUDITORIA';
+  const terminologia = obtenerTerminologiaActividad(tipo);
 
   const semaforo = adaptarSemaforoUI(
     metaCabecera.etiqueta_semaforo,
@@ -228,9 +219,16 @@ export const adaptarCabeceraSubActividadUI = (
     tipo,
   );
 
-  const folioNumero = metaCabecera.folio.split('.')[0] || '05';
+  const actividadFolio =
+    metaCabecera.actividad_folio || metaCabecera.folio.split('.')[0] || '05';
+  const etiquetaActividad = metaCabecera.actividad_titulo
+    ? `Actividad ${actividadFolio} — ${metaCabecera.actividad_titulo}`
+    : `Actividad ${actividadFolio}`;
 
   return {
+    actividadId: metaCabecera.actividad_id,
+    actividadFolio,
+    actividadTitulo: metaCabecera.actividad_titulo,
     folio: `Folio ${metaCabecera.folio}`,
     titulo: metaCabecera.titulo,
     centroClave: metaCabecera.centro_clave,
@@ -240,10 +238,10 @@ export const adaptarCabeceraSubActividadUI = (
     esModoHistorico,
     semaforo,
     tipoActividad: tipo,
-    tipoEtiqueta: tipo === 'REVISION' ? 'Revisión' : 'Auditoría',
+    tipoEtiqueta: terminologia.etiquetaTipo,
     breadcrumbs: [
       { etiqueta: 'Actividades Programadas', href: '/contralor/actividades' },
-      { etiqueta: `Actividad ${folioNumero}` },
+      { etiqueta: etiquetaActividad },
       { etiqueta: `Subactividad ${metaCabecera.folio}`, esActual: true },
     ],
   };
@@ -254,7 +252,7 @@ export const adaptarCabeceraSubActividadUI = (
  */
 export const adaptarEvidenciasBorradorUI = (
   evidenciasDto: VistaEntregaSubActividadResponse['buzon_borrador']['evidencias'],
-): import('@/types/subactividades-contratos').ArchivoEvidenciaUI[] => {
+): ArchivoEvidenciaUI[] => {
   return (evidenciasDto || []).map((ev) => ({
     id: ev.id,
     nombreOriginal: ev.nombre_archivo,
@@ -270,8 +268,6 @@ export const adaptarEvidenciasBorradorUI = (
 
 /**
  * Adapta el semáforo y la advertencia de vencimiento (US_01)
- * Regla: Si faltan menos de 7 días naturales para el cierre global del POA y la subactividad está en curso.
- * Si es REVISION, se asigna una etiqueta neutra preventiva sin alertas críticas.
  */
 export const adaptarSemaforoUI = (
   etiquetaApi: string,
@@ -311,57 +307,97 @@ export const adaptarSemaforoUI = (
 };
 
 /**
- * Adapta las observaciones activas de la versión actual (US_01)
+ * Adapta las observaciones/recomendaciones activas (abiertas) de la versión actual (US_01 / US_07)
  */
 export const adaptarObservacionesActivasUI = (
   obsDto: ObservacionActivaDto[],
+  tipo: TipoSubActividadAPI = 'AUDITORIA',
 ): ObservacionActivaUI[] => {
-  return (obsDto || []).map((obs) => {
-    let color: 'red' | 'amber' | 'emerald' | 'slate' = 'red';
-    let etiqueta = 'No Solventada';
+  const terminologia = obtenerTerminologiaActividad(tipo);
 
-    switch (obs.estado) {
-      case 'NO_SOLVENTADA':
-        color = 'red';
-        etiqueta = 'No Solventada';
-        break;
-      case 'PARCIALMENTE_SOLVENTADA':
-        color = 'amber';
-        etiqueta = 'Parcialmente Solventada';
-        break;
-      case 'SOLVENTADA':
-        color = 'emerald';
-        etiqueta = 'Solventada';
-        break;
-      case 'PENDIENTE':
-      default:
-        color = 'slate';
-        etiqueta = 'Pendiente de Revisión';
-        break;
-    }
+  return (obsDto || []).map((obs, index) => {
+    const { color, etiqueta } = mapearBadgeSolvencia(obs.estado);
+    const numeroSecuencia =
+      obs.numero_secuencia ?? extraerNumeroDesdeCorrelativo(obs.correlativo, index + 1);
 
     return {
       id: obs.id,
-      correlativo: obs.correlativo,
+      numeroSecuencia,
+      correlativo: obs.correlativo || terminologia.formatearCorrelativo(numeroSecuencia),
       descripcion: obs.descripcion,
       estadoSolvencia: obs.estado,
       estadoSolvenciaEtiqueta: etiqueta,
       colorBadge: color,
+      versionOrigen: obs.version_origen,
+      versionSolventada: obs.version_solventada ?? null,
     };
   });
 };
 
 /**
- * Adapta los detalles de operación de la ficha técnica lateral
+ * Adapta las observaciones/recomendaciones solventadas para el acordeón verde desplegable (US_07)
+ * Compatible 100% con el contrato AcordeonSolventadasProps (permiteReapertura={false}).
+ */
+export const adaptarObservacionesSolventadasUI = (
+  obsDto: ObservacionActivaDto[] | undefined,
+  tipo: TipoSubActividadAPI = 'AUDITORIA',
+): ObservacionSolventadaUI[] => {
+  const terminologia = obtenerTerminologiaActividad(tipo);
+
+  return (obsDto || []).map((obs, index) => {
+    const numeroSecuencia =
+      obs.numero_secuencia ?? extraerNumeroDesdeCorrelativo(obs.correlativo, index + 1);
+
+    return {
+      id: obs.id,
+      numeroSecuencia,
+      correlativo: obs.correlativo || terminologia.formatearCorrelativo(numeroSecuencia),
+      correlativoCorto: terminologia.formatearCorrelativoCorto(numeroSecuencia),
+      descripcion: obs.descripcion,
+      versionOrigen: obs.version_origen ?? 1,
+      versionSolventada: obs.version_solventada ?? null,
+    };
+  });
+};
+
+/**
+ * Adapta el resumen de la última resolución emitida por Jefatura (US_07)
+ */
+export const adaptarUltimaResolucionUI = (
+  dto?: UltimaResolucionResumenDto | null,
+): UltimaResolucionUI | null => {
+  if (!dto) return null;
+
+  let estadoDictamenTexto = 'En Revisión';
+  if (dto.estado_dictamen === 'APROBADA') {
+    estadoDictamenTexto = dto.autorizada_con_pendientes
+      ? 'Aprobada con Salvedades'
+      : 'Aprobada por Jefatura';
+  } else if (dto.estado_dictamen === 'DEVUELTA_CON_OBSERVACIONES') {
+    estadoDictamenTexto = 'Devuelta por Jefatura';
+  }
+
+  return {
+    version: dto.version,
+    estadoDictamen: dto.estado_dictamen,
+    estadoDictamenTexto,
+    comentarioDictamen: dto.comentario_dictamen,
+    autorizadaConPendientes: dto.autorizada_con_pendientes,
+    fechaDictamenTexto: dto.fecha_dictamen
+      ? formatearFechaHoraLatam(dto.fecha_dictamen)
+      : null,
+    dictaminadoPorNombre: dto.dictaminado_por?.nombre_completo ?? null,
+  };
+};
+
+/**
+ * Adapta los detalles de operación de la ficha técnica lateral (fechas DD/MM/AAAA GMT-6)
  */
 export const adaptarDetallesOperacionUI = (
   dto: VistaEntregaSubActividadResponse['detalles_operacion'],
   tipo: TipoSubActividadAPI = 'AUDITORIA',
 ): DetallesOperacionUI => {
-  const hoy = new Date();
-  const cierre = new Date(dto.cierre_global_poa);
-  const diffTiempo = cierre.getTime() - hoy.getTime();
-  const diasRestantes = Math.ceil(diffTiempo / (1000 * 60 * 60 * 24));
+  const diasRestantes = calcularDiasParaCierre(dto.cierre_global_poa);
 
   let estadoTexto = 'En Progreso';
   let color: DetallesOperacionUI['estadoColor'] = 'slate';
@@ -394,27 +430,27 @@ export const adaptarDetallesOperacionUI = (
       break;
     case 'AUTORIZADA':
     case 'CONCLUIDA':
-      estadoTexto = 'Autorizada';
+      estadoTexto = 'Concluida';
       color = 'emerald';
       break;
   }
 
-  const fInicio = formatearFechaCorta(dto.periodo_ejecucion.inicio);
-  const fFin = formatearFechaCorta(dto.periodo_ejecucion.fin);
-
   return {
     estadoActualTexto: estadoTexto,
     estadoColor: color,
-    periodoEjecucionTexto: `${fInicio} — ${fFin}`,
+    periodoEjecucionTexto: formatearRangoFechasLatam(
+      dto.periodo_ejecucion.inicio,
+      dto.periodo_ejecucion.fin,
+    ),
     duracionSemanasTexto: `${dto.duracion_estimada_semanas} Semanas Totales`,
-    cierreGlobalPoaTexto: formatearFechaCorta(dto.cierre_global_poa),
+    cierreGlobalPoaTexto: formatearFechaLatam(dto.cierre_global_poa),
     diasParaCierreGlobal: diasRestantes,
     esProximoAVencer: diasRestantes <= 7 && diasRestantes >= 0,
   };
 };
 
 /**
- * Adapta los nodos de la línea de tiempo del historial (US_03)
+ * Adapta los nodos de la línea de tiempo del historial (US_03 / US_07)
  */
 export const adaptarHistorialVersionesUI = (
   versionesDto: VistaEntregaSubActividadResponse['historial_versiones'],
@@ -425,67 +461,131 @@ export const adaptarHistorialVersionesUI = (
     const esSeleccionada = versionSeleccionadaId === v.id;
     let color: NodoLineaTiempoHistorialUI['colorPunto'] = 'slate';
 
-    if (v.estado_operativo === 'DEVUELTA' || v.etiqueta.includes('Devuelto')) {
+    if (
+      v.estado_operativo === 'DEVUELTA' ||
+      v.estado_dictamen === 'DEVUELTA_CON_OBSERVACIONES' ||
+      v.etiqueta.includes('Devuelto')
+    ) {
       color = 'red';
-    } else if (v.estado_operativo === 'EN_REVISION' || v.etiqueta.includes('Revisión')) {
+    } else if (
+      v.estado_operativo === 'EN_REVISION' ||
+      v.estado_dictamen === 'EN_REVISION' ||
+      v.etiqueta.includes('Revisión')
+    ) {
       color = 'indigo';
-    } else if (v.estado_operativo === 'AUTORIZADA') {
+    } else if (
+      v.estado_operativo === 'AUTORIZADA' ||
+      v.estado_operativo === 'CONCLUIDA' ||
+      v.estado_dictamen === 'APROBADA'
+    ) {
       color = 'emerald';
     }
 
     return {
       idVersion: v.id,
-      numeroVersion: versionesDto.length - index,
+      numeroVersion: v.version ?? versionesDto.length - index,
       tituloEvento: v.etiqueta,
-      fechaTexto: formatearFechaConHora(v.fecha),
+      fechaTexto: formatearFechaHoraLatam(v.fecha),
       esVersionActual: v.es_version_actual,
       estaSeleccionadaEnVista: esSeleccionada,
+      estadoDictamen: v.estado_dictamen ?? v.estado_operativo,
       colorPunto: color,
       tieneObservaciones: Boolean(v.tiene_observaciones),
       tieneEvidencias: Boolean(v.tiene_archivos_subidos),
+      autorizadaConPendientes: Boolean(v.autorizada_con_pendientes),
       onClickSeleccionarVersion: (id) => onClickVerVersion(id),
     };
   });
 };
 
 /**
- * Adapta el detalle completo inmutable de una versión histórica seleccionada (US_03)
+ * Adapta el detalle completo inmutable de una versión histórica seleccionada (US_03 / US_07)
  */
 export const adaptarDetalleVersionHistoricaUI = (
   dto: DetalleVersionHistoricaResponse,
   onDescargarArchivo: (archivoId: string) => void | Promise<void>,
+  onPrevisualizarArchivo?: (archivoId: string) => void | Promise<void>,
 ): PanelVersionHistoricaDetalleProps => {
-  const evidenciasUI: EvidenciaHistoricaItemUI[] = (dto.evidencias || []).map((ev) => ({
-    id: ev.id,
-    nombre: ev.nombre,
-    pesoFormateado: ev.peso_formateado,
-    fechaSubidaTexto: `Subido el ${formatearFechaCorta(ev.fecha_subida)}`,
-    tipoIcono: obtenerTipoIconoArchivo(ev.nombre),
-    estaDescargando: false,
-    onDescargar: () => onDescargarArchivo(ev.id),
-  }));
+  const tipo = dto.tipo || 'AUDITORIA';
+  const terminologia = obtenerTerminologiaActividad(tipo);
+
+  const evidenciasUI: EvidenciaHistoricaItemUI[] = (dto.evidencias || []).map((ev) => {
+    const esPdf =
+      ev.tipo_mime?.toLowerCase().includes('pdf') ||
+      ev.nombre.toLowerCase().endsWith('.pdf');
+    const permitePrevisualizacion = ev.permite_previsualizacion ?? esPdf;
+
+    return {
+      id: ev.id,
+      nombre: ev.nombre,
+      pesoFormateado: ev.peso_formateado,
+      fechaSubidaTexto: `Subido el ${formatearFechaLatam(ev.fecha_subida)}`,
+      tipoIcono: obtenerTipoIconoArchivo(ev.nombre),
+      tipoMime: ev.tipo_mime,
+      permitePrevisualizacion,
+      estaCargandoPreview: false,
+      estaDescargando: false,
+      onPrevisualizar: onPrevisualizarArchivo
+        ? () => onPrevisualizarArchivo(ev.id)
+        : undefined,
+      onDescargar: () => onDescargarArchivo(ev.id),
+    };
+  });
 
   let resolucionTexto = 'Devuelta al Contralor';
-  if (dto.resolucion_estado === 'APROBADA' || dto.resolucion_estado === 'AUTORIZADA') {
-    resolucionTexto = 'Aprobada por Jefatura';
-  } else if (dto.resolucion_estado === 'EN_REVISION') {
+  if (
+    dto.estado_dictamen === 'APROBADA' ||
+    dto.resolucion_estado === 'APROBADA' ||
+    dto.resolucion_estado === 'AUTORIZADA' ||
+    dto.resolucion_estado === 'CONCLUIDA'
+  ) {
+    resolucionTexto = dto.autorizada_con_pendientes
+      ? 'Aprobada con Salvedades'
+      : 'Aprobada por Jefatura';
+  } else if (
+    dto.estado_dictamen === 'EN_REVISION' ||
+    dto.resolucion_estado === 'EN_REVISION'
+  ) {
     resolucionTexto = 'Enviada a Revisión';
   }
 
+  const observacionesHistoricas: ObservacionHistoricaItemUI[] = (
+    dto.observaciones || []
+  ).map((o) => {
+    const badge = o.estado_solvencia
+      ? mapearBadgeSolvencia(o.estado_solvencia)
+      : undefined;
+
+    return {
+      id: o.id,
+      numero: o.numero,
+      correlativo: o.correlativo || terminologia.formatearCorrelativo(o.numero),
+      texto: o.texto,
+      estadoSolvencia: o.estado_solvencia,
+      estadoSolvenciaEtiqueta: badge?.etiqueta,
+      colorBadge: badge?.color,
+      versionOrigen: o.version_origen,
+      versionSolventada: o.version_solventada ?? null,
+    };
+  });
+
   return {
+    actividadFolio: dto.actividad_folio,
+    actividadTitulo: dto.actividad_titulo,
+    tipoActividad: tipo,
+    tipoEtiqueta: terminologia.etiquetaTipo,
     versionNumero: dto.version_visualizada,
-    fechaEnvioTexto: formatearFechaConHora(dto.fecha_envio_contralor),
+    fechaEnvioTexto: formatearFechaHoraLatam(dto.fecha_envio_contralor),
     comentarioEnvioContralor: dto.mensaje_envio,
     evidencias: evidenciasUI,
     resolucionJefaturaTexto: resolucionTexto,
+    estadoDictamen: dto.estado_dictamen,
+    autorizadaConPendientes: Boolean(dto.autorizada_con_pendientes),
+    comentarioDictamen: dto.comentario_dictamen ?? null,
+    dictaminadoPorNombre: dto.dictaminado_por?.nombre_completo ?? null,
     fechaDictamenTexto: dto.fecha_dictamen
-      ? formatearFechaConHora(dto.fecha_dictamen)
+      ? formatearFechaHoraLatam(dto.fecha_dictamen)
       : null,
-    observacionesHistoricas: (dto.observaciones || []).map((o) => ({
-      id: o.id,
-      numero: o.numero,
-      texto: o.texto,
-    })),
+    observacionesHistoricas,
   };
 };
-
