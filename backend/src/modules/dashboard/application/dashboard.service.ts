@@ -112,9 +112,9 @@ export class DashboardService {
     };
   }
 
-  public async getCentrosConRezago() {
-    // 1. Repositorio: Traemos los payloads activos (sin filtrar usuario)
-    const result = await this.dashboardQueryRepo.obtenerCentrosConRezago();
+  public async getCentrosConRezago(query: GetKpisDashboardQuery) {
+    // 1. Repositorio: Traemos los payloads activos filtrados por la Jefa actual
+    const result = await this.dashboardQueryRepo.obtenerCentrosConRezago(query);
 
     // 2. Dominio: Calculamos la agrupación por centro
     const rezagoPorCentro = CalculadoraKpiService.calcularRezagoCentros(result.payloads);
