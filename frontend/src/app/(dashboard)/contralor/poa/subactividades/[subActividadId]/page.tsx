@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
-import ContenedorSubactividad from '@/components/poa/subactividades/ContenedorSubactividad';
+import ContenedorSubactividad from '@/components/subactividades/contralor/ContenedorSubactividad';
 import BtnReintentar from '@/components/ui/BtnReintentar';
 import EstadoCarga from '@/components/ui/EstadoCarga';
 import { useSubActividadEntregaStore } from '@/store/subactividades-entrega.store';
