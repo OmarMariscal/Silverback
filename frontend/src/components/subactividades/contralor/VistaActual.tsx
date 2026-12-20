@@ -1,6 +1,6 @@
 'use client';
 
-import BuzonArchivosEvidencia from '@/components/poa/subactividades/BuzonArchivosEvidencia';
+import BuzonArchivosEvidencia from '@/components/subactividades/contralor/BuzonArchivosEvidencia';
 import type { ObservacionActivaUI, BuzonEvidenciasProps, DetallesOperacionUI} from '@/types/subactividades-contratos';
 
 interface VistaActualProps {
