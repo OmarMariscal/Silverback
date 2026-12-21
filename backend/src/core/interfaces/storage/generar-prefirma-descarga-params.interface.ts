@@ -3,4 +3,5 @@ export interface GenerarPreFirmaDescargaParams {
   nombreDescarga?: string;
   expiraEnSegundos?: number;
   forzarDescarga?: boolean;
+  tipoMime?: string;
 }

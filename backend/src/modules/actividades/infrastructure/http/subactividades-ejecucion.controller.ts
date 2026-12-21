@@ -5,14 +5,17 @@ import {
   Get,
   HttpStatus,
   Param,
+  ParseEnumPipe,
   ParseUUIDPipe,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
   ApiParam,
+  ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -273,7 +276,10 @@ export class SubactividadesEjecucionController {
     description: 'Sub-actividad no encontrada',
     type: HttpErrorDto,
   })
-  @RequirePermissions(Permisos.GESTIONAR_TRABAJO_SUBACTIVIDADES)
+  @RequirePermissions(
+    Permisos.GESTIONAR_TRABAJO_SUBACTIVIDADES,
+    Permisos.GESTIONAR_SUPERVISION_SUBACTIVIDADES,
+  )
   @Get(':subActividadId/historial')
   async getHistorial(
     @UsuarioActual() usuarioActual: SesionUsuario,
@@ -312,7 +318,10 @@ export class SubactividadesEjecucionController {
     description: 'Sub-actividad o versión no encontrada',
     type: HttpErrorDto,
   })
-  @RequirePermissions(Permisos.GESTIONAR_TRABAJO_SUBACTIVIDADES)
+  @RequirePermissions(
+    Permisos.GESTIONAR_TRABAJO_SUBACTIVIDADES,
+    Permisos.GESTIONAR_SUPERVISION_SUBACTIVIDADES,
+  )
   @Get(':subActividadId/versiones/:versionId')
   async getVersionDetalle(
     @UsuarioActual() usuarioActual: SesionUsuario,
@@ -349,6 +358,13 @@ export class SubactividadesEjecucionController {
     example: '3fa85f64-5717-4562-b3fc-2c963f66afa6',
     format: 'uuid',
   })
+  @ApiQuery({
+    name: 'modo',
+    required: false,
+    enum: ['attachment', 'inline'],
+    description:
+      'Modo de entrega del archivo (attachment fuerza descarga; inline habilita previsualización en navegador).',
+  })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'URL pre-firmada efímera generada con éxito',
@@ -364,19 +380,31 @@ export class SubactividadesEjecucionController {
     description: 'Acceso denegado (violación IDOR)',
     type: HttpErrorDto,
   })
-  @RequirePermissions(Permisos.GESTIONAR_TRABAJO_SUBACTIVIDADES)
+  @RequirePermissions(
+    Permisos.GESTIONAR_TRABAJO_SUBACTIVIDADES,
+    Permisos.GESTIONAR_SUPERVISION_SUBACTIVIDADES,
+  )
   @Get(':subActividadId/versiones/:versionId/evidencias/:archivoId/link-descarga')
   async getLinkDescarga(
     @UsuarioActual() usuarioActual: SesionUsuario,
     @Param('subActividadId', ParseUUIDPipe) subActividadId: string,
     @Param('versionId', ParseUUIDPipe) versionId: string,
     @Param('archivoId', ParseUUIDPipe) archivoId: string,
+    @Query(
+      'modo',
+      new ParseEnumPipe(
+        { attachment: 'attachment', inline: 'inline' },
+        { optional: true },
+      ),
+    )
+    modo?: 'attachment' | 'inline',
   ): Promise<LinkDescargaResponseDto> {
     return await this.subactividadesService.getLinkDescarga({
       usuarioActual,
       subActividadId,
       versionId,
       archivoId,
+      modo: modo ?? 'attachment',
     });
   }
 }

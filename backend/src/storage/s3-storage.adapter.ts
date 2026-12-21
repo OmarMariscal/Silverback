@@ -182,17 +182,29 @@ export class S3StorageAdapter
     const expiraEnSegundos =
       params.expiraEnSegundos ?? this.defaultExpirationSeconds;
 
+    const forzarDescarga = params.forzarDescarga ?? true;
     let disposition: string | undefined;
-    if (params.nombreDescarga && (params.forzarDescarga ?? true)) {
+    if (forzarDescarga) {
+      if (params.nombreDescarga) {
+        const nombreAsciiSeguro = params.nombreDescarga.replace(/["\\]/g, '_');
+        const nombreUtf8Codificado = encodeURIComponent(params.nombreDescarga);
+        disposition = `attachment; filename="${nombreAsciiSeguro}"; filename*=UTF-8''${nombreUtf8Codificado}`;
+      }
+    } else if (params.nombreDescarga) {
       const nombreAsciiSeguro = params.nombreDescarga.replace(/["\\]/g, '_');
       const nombreUtf8Codificado = encodeURIComponent(params.nombreDescarga);
-      disposition = `attachment; filename="${nombreAsciiSeguro}"; filename*=UTF-8''${nombreUtf8Codificado}`;
+      disposition = `inline; filename="${nombreAsciiSeguro}"; filename*=UTF-8''${nombreUtf8Codificado}`;
+    } else {
+      disposition = 'inline';
     }
 
     const command = new GetObjectCommand({
       Bucket: this.bucketName,
       Key: params.objectKey,
       ...(disposition ? { ResponseContentDisposition: disposition } : {}),
+      ...(!forzarDescarga && params.tipoMime
+        ? { ResponseContentType: params.tipoMime }
+        : {}),
     });
 
     return await getSignedUrl(this.publicSignerClient, command, {
