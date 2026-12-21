@@ -1316,6 +1316,19 @@
               "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
               "type": "string"
             }
+          },
+          {
+            "name": "modo",
+            "required": false,
+            "in": "query",
+            "description": "Modo de entrega del archivo (attachment fuerza descarga; inline habilita previsualización en navegador).",
+            "schema": {
+              "enum": [
+                "attachment",
+                "inline"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2344,13 +2357,24 @@
           "error": {
             "type": "string",
             "description": "Tipo de error HTTP",
-            "example": "Unauthorized"
+            "example": "Unauthorized",
+            "nullable": true
+          },
+          "violationCode": {
+            "type": "string",
+            "description": "Código semántico de violación de regla de negocio",
+            "example": "CONFIRMACION_SALVEDADES_REQUERIDA"
+          },
+          "detalles": {
+            "type": "object",
+            "description": "Metadatos estructurados adicionales del error",
+            "nullable": true,
+            "additionalProperties": true
           }
         },
         "required": [
           "statusCode",
-          "message",
-          "error"
+          "message"
         ]
       },
       "ActividadesResumenResponse": {
@@ -3578,11 +3602,27 @@
       "MetaCabeceraDto": {
         "type": "object",
         "properties": {
+          "actividad_id": {
+            "type": "string"
+          },
+          "actividad_folio": {
+            "type": "string"
+          },
+          "actividad_titulo": {
+            "type": "string"
+          },
           "folio": {
             "type": "string"
           },
           "titulo": {
             "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "AUDITORIA",
+              "REVISION"
+            ]
           },
           "centro_clave": {
             "type": "string"
@@ -3602,8 +3642,12 @@
           }
         },
         "required": [
+          "actividad_id",
+          "actividad_folio",
+          "actividad_titulo",
           "folio",
           "titulo",
+          "tipo",
           "centro_clave",
           "version_actual",
           "etiqueta_semaforo",
@@ -3617,6 +3661,9 @@
           "id": {
             "type": "string"
           },
+          "numero_secuencia": {
+            "type": "number"
+          },
           "correlativo": {
             "type": "string"
           },
@@ -3625,13 +3672,79 @@
           },
           "descripcion": {
             "type": "string"
+          },
+          "version_origen": {
+            "type": "number"
+          },
+          "version_solventada": {
+            "type": "number",
+            "nullable": true
           }
         },
         "required": [
           "id",
+          "numero_secuencia",
           "correlativo",
           "estado",
-          "descripcion"
+          "descripcion",
+          "version_origen",
+          "version_solventada"
+        ]
+      },
+      "DictaminadorResumenDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre_completo": {
+            "type": "string",
+            "example": "Mtra. Elena Vázquez Morales"
+          }
+        },
+        "required": [
+          "id",
+          "nombre_completo"
+        ]
+      },
+      "UltimaResolucionResumenDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          },
+          "estado_dictamen": {
+            "type": "string"
+          },
+          "comentario_dictamen": {
+            "type": "string",
+            "nullable": true
+          },
+          "autorizada_con_pendientes": {
+            "type": "boolean"
+          },
+          "fecha_dictamen": {
+            "type": "string",
+            "nullable": true
+          },
+          "dictaminado_por": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DictaminadorResumenDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "version",
+          "estado_dictamen",
+          "comentario_dictamen",
+          "autorizada_con_pendientes",
+          "fecha_dictamen",
+          "dictaminado_por"
         ]
       },
       "PeriodoEjecucionDto": {
@@ -3662,7 +3775,7 @@
             "type": "number"
           },
           "cierre_global_poa": {
-            "type": "object",
+            "type": "string",
             "nullable": true
           }
         },
@@ -3706,7 +3819,7 @@
             }
           },
           "comentarios_entrega": {
-            "type": "object",
+            "type": "string",
             "nullable": true
           }
         },
@@ -3761,6 +3874,21 @@
               "$ref": "#/components/schemas/ObservacionActivaDto"
             }
           },
+          "observaciones_solventadas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObservacionActivaDto"
+            }
+          },
+          "ultima_resolucion": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UltimaResolucionResumenDto"
+              }
+            ]
+          },
           "detalles_operacion": {
             "$ref": "#/components/schemas/DetallesOperacionDto"
           },
@@ -3777,6 +3905,8 @@
         "required": [
           "meta_cabecera",
           "observaciones_activas",
+          "observaciones_solventadas",
+          "ultima_resolucion",
           "detalles_operacion",
           "buzon_borrador",
           "historial_versiones"
@@ -3797,6 +3927,12 @@
           "estado": {
             "type": "string"
           },
+          "estado_dictamen": {
+            "type": "string"
+          },
+          "autorizada_con_pendientes": {
+            "type": "boolean"
+          },
           "fecha_evento": {
             "type": "string"
           }
@@ -3806,12 +3942,21 @@
           "numero_version",
           "titulo_evento",
           "estado",
+          "estado_dictamen",
+          "autorizada_con_pendientes",
           "fecha_evento"
         ]
       },
       "HistorialIndexResponseDto": {
         "type": "object",
         "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "AUDITORIA",
+              "REVISION"
+            ]
+          },
           "data": {
             "type": "array",
             "items": {
@@ -3820,6 +3965,7 @@
           }
         },
         "required": [
+          "tipo",
           "data"
         ]
       },
@@ -3835,6 +3981,12 @@
           "peso_formateado": {
             "type": "string"
           },
+          "tipo_mime": {
+            "type": "string"
+          },
+          "permite_previsualizacion": {
+            "type": "boolean"
+          },
           "fecha_subida": {
             "type": "string"
           }
@@ -3843,6 +3995,8 @@
           "id",
           "nombre",
           "peso_formateado",
+          "tipo_mime",
+          "permite_previsualizacion",
           "fecha_subida"
         ]
       },
@@ -3855,19 +4009,42 @@
           "numero": {
             "type": "number"
           },
+          "correlativo": {
+            "type": "string"
+          },
           "texto": {
             "type": "string"
+          },
+          "estado_solvencia": {
+            "type": "string"
+          },
+          "version_origen": {
+            "type": "number"
+          },
+          "version_solventada": {
+            "type": "number",
+            "nullable": true
           }
         },
         "required": [
           "id",
           "numero",
-          "texto"
+          "correlativo",
+          "texto",
+          "estado_solvencia",
+          "version_origen",
+          "version_solventada"
         ]
       },
       "VersionDetalleResponseDto": {
         "type": "object",
         "properties": {
+          "actividad_folio": {
+            "type": "string"
+          },
+          "actividad_titulo": {
+            "type": "string"
+          },
           "folio": {
             "type": "string"
           },
@@ -3876,6 +4053,13 @@
           },
           "titulo_subactividad": {
             "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "AUDITORIA",
+              "REVISION"
+            ]
           },
           "version_visualizada": {
             "type": "number"
@@ -3887,7 +4071,7 @@
             "type": "string"
           },
           "mensaje_envio": {
-            "type": "object",
+            "type": "string",
             "nullable": true
           },
           "evidencias": {
@@ -3897,12 +4081,31 @@
             }
           },
           "resolucion_estado": {
-            "type": "object",
+            "type": "string",
+            "nullable": true
+          },
+          "estado_dictamen": {
+            "type": "string"
+          },
+          "autorizada_con_pendientes": {
+            "type": "boolean"
+          },
+          "comentario_dictamen": {
+            "type": "string",
             "nullable": true
           },
           "fecha_dictamen": {
-            "type": "object",
+            "type": "string",
             "nullable": true
+          },
+          "dictaminado_por": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DictaminadorResumenDto"
+              }
+            ]
           },
           "observaciones": {
             "type": "array",
@@ -3912,16 +4115,23 @@
           }
         },
         "required": [
+          "actividad_folio",
+          "actividad_titulo",
           "folio",
           "centro_clave",
           "titulo_subactividad",
+          "tipo",
           "version_visualizada",
           "es_version_actual",
           "fecha_envio_contralor",
           "mensaje_envio",
           "evidencias",
           "resolucion_estado",
+          "estado_dictamen",
+          "autorizada_con_pendientes",
+          "comentario_dictamen",
           "fecha_dictamen",
+          "dictaminado_por",
           "observaciones"
         ]
       },
@@ -3930,10 +4140,23 @@
         "properties": {
           "url_descarga_efimera": {
             "type": "string"
+          },
+          "modo": {
+            "type": "string",
+            "enum": [
+              "attachment",
+              "inline"
+            ]
+          },
+          "expira_en_segundos": {
+            "type": "number",
+            "example": 300
           }
         },
         "required": [
-          "url_descarga_efimera"
+          "url_descarga_efimera",
+          "modo",
+          "expira_en_segundos"
         ]
       },
       "MetaCabeceraSupervisionDto": {
@@ -4087,23 +4310,6 @@
           "periodo_ejecucion",
           "duracion_estimada_semanas",
           "cierre_global_poa"
-        ]
-      },
-      "DictaminadorResumenDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "nombre_completo": {
-            "type": "string",
-            "example": "Mtra. Elena Vázquez Morales"
-          }
-        },
-        "required": [
-          "id",
-          "nombre_completo"
         ]
       },
       "EvidenciaSupervisionDto": {
