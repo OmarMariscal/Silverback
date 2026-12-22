@@ -505,8 +505,9 @@ export const adaptarDetalleVersionHistoricaUI = (
   dto: DetalleVersionHistoricaResponse,
   onDescargarArchivo: (archivoId: string) => void | Promise<void>,
   onPrevisualizarArchivo?: (archivoId: string) => void | Promise<void>,
+  tipoFallback: TipoSubActividadAPI = 'AUDITORIA',
 ): PanelVersionHistoricaDetalleProps => {
-  const tipo = dto.tipo || 'AUDITORIA';
+  const tipo = dto.tipo || tipoFallback;
   const terminologia = obtenerTerminologiaActividad(tipo);
 
   const evidenciasUI: EvidenciaHistoricaItemUI[] = (dto.evidencias || []).map((ev) => {
@@ -560,6 +561,7 @@ export const adaptarDetalleVersionHistoricaUI = (
       id: o.id,
       numero: o.numero,
       correlativo: o.correlativo || terminologia.formatearCorrelativo(o.numero),
+      correlativoCorto: terminologia.formatearCorrelativoCorto(o.numero),
       texto: o.texto,
       estadoSolvencia: o.estado_solvencia,
       estadoSolvenciaEtiqueta: badge?.etiqueta,
@@ -572,9 +574,13 @@ export const adaptarDetalleVersionHistoricaUI = (
   return {
     actividadFolio: dto.actividad_folio,
     actividadTitulo: dto.actividad_titulo,
+    folioSubactividad: dto.folio,
+    centroClave: dto.centro_clave,
+    tituloSubactividad: dto.titulo_subactividad,
     tipoActividad: tipo,
     tipoEtiqueta: terminologia.etiquetaTipo,
     versionNumero: dto.version_visualizada,
+    esVersionActual: dto.es_version_actual,
     fechaEnvioTexto: formatearFechaHoraLatam(dto.fecha_envio_contralor),
     comentarioEnvioContralor: dto.mensaje_envio,
     evidencias: evidenciasUI,
@@ -582,6 +588,7 @@ export const adaptarDetalleVersionHistoricaUI = (
     estadoDictamen: dto.estado_dictamen,
     autorizadaConPendientes: Boolean(dto.autorizada_con_pendientes),
     comentarioDictamen: dto.comentario_dictamen ?? null,
+    dictaminadoPorId: dto.dictaminado_por?.id ?? null,
     dictaminadoPorNombre: dto.dictaminado_por?.nombre_completo ?? null,
     fechaDictamenTexto: dto.fecha_dictamen
       ? formatearFechaHoraLatam(dto.fecha_dictamen)

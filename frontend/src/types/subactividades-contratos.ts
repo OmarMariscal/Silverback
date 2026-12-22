@@ -202,7 +202,8 @@ export interface EvidenciaHistoricaItemUI {
 export interface ObservacionHistoricaItemUI {
   id: string;
   numero: number;
-  correlativo?: string; // "Observación #1" | "Recomendación #1"
+  correlativo: string; // "Observación #1" | "Recomendación #1"
+  correlativoCorto: string; // "Obs #1" | "Rec #1"
   texto: string;
   estadoSolvencia?: EstadoSolvenciaAPI;
   estadoSolvenciaEtiqueta?: string;
@@ -214,9 +215,13 @@ export interface ObservacionHistoricaItemUI {
 export interface PanelVersionHistoricaDetalleProps {
   actividadFolio?: string;
   actividadTitulo?: string;
+  folioSubactividad?: string;
+  centroClave?: string;
+  tituloSubactividad?: string;
   tipoActividad?: TipoSubActividadAPI;
   tipoEtiqueta?: string;
   versionNumero: number;
+  esVersionActual?: boolean;
   fechaEnvioTexto: string;
   comentarioEnvioContralor?: string | null;
   evidencias: EvidenciaHistoricaItemUI[];
@@ -224,6 +229,7 @@ export interface PanelVersionHistoricaDetalleProps {
   estadoDictamen?: EstadoDictamenAPI;
   autorizadaConPendientes?: boolean;
   comentarioDictamen?: string | null;
+  dictaminadoPorId?: string | null;
   dictaminadoPorNombre?: string | null;
   fechaDictamenTexto?: string | null;
   observacionesHistoricas: ObservacionHistoricaItemUI[];
