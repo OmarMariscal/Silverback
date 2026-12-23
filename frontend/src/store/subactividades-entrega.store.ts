@@ -442,6 +442,7 @@ export const useSubActividadEntregaStore = create<SubActividadesEntregaState>((s
         detalleRaw,
         (archivoId) => get().descargarEvidencia(archivoId),
         (archivoId) => get().previsualizarEvidencia(archivoId),
+        vistaRaw?.meta_cabecera.tipo ?? get().tipoActividad,
       );
 
       // Actualizar nodos en la línea de tiempo

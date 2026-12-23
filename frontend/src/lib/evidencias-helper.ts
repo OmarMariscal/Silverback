@@ -2,7 +2,9 @@
 // Helper compartido para ambos roles (CONTRALOR y JEFA) para previsualización inline y descarga
 // segura de evidencias desde S3 / SeaweedFS mediante URLs prefirmadas efímeras.
 // Cumple 05-arquitectura-frontend.md §5:
-//   - modo === 'inline': abre la nueva pestaña sincrónicamente antes del await para evitar bloqueo de pop-ups.
+//   - modo === 'inline': abre la nueva pestaña sincrónicamente antes del await SIN 'noopener' en features
+//     para conservar la referencia de Window (evitando que retorne null y quede en about:blank),
+//     aísla window.opener manualmente y navega a la URL efímera al resolver el fetch.
 //   - modo === 'attachment': inyecta un <a> dinámico con target="_blank" para disparar la descarga nativa.
 
 import { subactividadesService } from '@/services/subactividades.service';
@@ -15,6 +17,16 @@ export interface EvidenciaIdentificadores {
   subActividadId: string;
   versionId: string;
   archivoId: string;
+}
+
+function dispararEnlaceNuevaPestana(url: string): void {
+  const elementoA = document.createElement('a');
+  elementoA.href = url;
+  elementoA.target = '_blank';
+  elementoA.rel = 'noopener noreferrer';
+  document.body.appendChild(elementoA);
+  elementoA.click();
+  document.body.removeChild(elementoA);
 }
 
 /**
@@ -60,11 +72,15 @@ export async function abrirODescargarEvidencia(
 
   const esNavegador = typeof window !== 'undefined';
 
-  // Para modo inline, abrir la pestaña antes del fetch asíncrono evita que el navegador bloquee el pop-up
+  // IMPORTANTE (Fix #84): NO pasar 'noopener,noreferrer' en el 3er argumento de window.open
+  // porque el estándar HTML obliga a retornar `null`, dejando la pestaña en `about:blank` sin URL.
+  // Se abre sincrónicamente dentro del gesto de clic y se anula `opener` manualmente.
   const ventanaPreview =
-    modo === 'inline' && esNavegador
-      ? window.open('', '_blank', 'noopener,noreferrer')
-      : null;
+    modo === 'inline' && esNavegador ? window.open('about:blank', '_blank') : null;
+
+  if (ventanaPreview) {
+    ventanaPreview.opener = null;
+  }
 
   try {
     const link = await subactividadesService.getLinkEvidencia(
@@ -76,25 +92,21 @@ export async function abrirODescargarEvidencia(
 
     if (esNavegador && link.url_descarga_efimera) {
       if (modo === 'inline') {
-        if (ventanaPreview) {
-          ventanaPreview.location.href = link.url_descarga_efimera;
+        if (ventanaPreview && !ventanaPreview.closed) {
+          ventanaPreview.location.replace(link.url_descarga_efimera);
         } else {
-          window.open(link.url_descarga_efimera, '_blank', 'noopener,noreferrer');
+          dispararEnlaceNuevaPestana(link.url_descarga_efimera);
         }
       } else {
-        const elementoA = document.createElement('a');
-        elementoA.href = link.url_descarga_efimera;
-        elementoA.target = '_blank';
-        elementoA.rel = 'noopener noreferrer';
-        document.body.appendChild(elementoA);
-        elementoA.click();
-        document.body.removeChild(elementoA);
+        dispararEnlaceNuevaPestana(link.url_descarga_efimera);
       }
+    } else if (ventanaPreview && !ventanaPreview.closed) {
+      ventanaPreview.close();
     }
 
     return link;
   } catch (error) {
-    if (ventanaPreview) {
+    if (ventanaPreview && !ventanaPreview.closed) {
       ventanaPreview.close();
     }
     throw error;
