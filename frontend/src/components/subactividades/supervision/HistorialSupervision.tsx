@@ -95,11 +95,6 @@ export function HistorialSupervision({
                     )}
                     {nodo.autorizadaConPendientes && (
                       <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800">
-                        Con Salvedades
-                      </span>
-                    )}
-                    {nodo.etiquetaSecundaria && (
-                      <span className="rounded bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
                         {nodo.etiquetaSecundaria}
                       </span>
                     )}
