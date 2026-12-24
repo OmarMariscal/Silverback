@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>SIMA — Activar Cuenta por Invitación</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float { animation: floatSlow 6s ease-in-out infinite; }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800 font-sans antialiased">
+  <div class="min-h-screen grid grid-cols-1 lg:grid-cols-12">
+
+    <!-- =====================================================================
+         PANEL IZQUIERDO: AuthSplitLayout (variante Invitación Oficial — Multi-rol)
+         ===================================================================== -->
+    <section class="hidden lg:flex lg:col-span-6 xl:col-span-7 relative overflow-hidden bg-[#15274D] text-white flex-col justify-between p-12 xl:p-16">
+      <div class="pointer-events-none absolute inset-0 opacity-15"
+           style="background-image: radial-gradient(#ffffff 1px, transparent 1px); background-size: 28px 28px;"></div>
+      <div class="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-indigo-500/25 blur-3xl"></div>
+      <div class="pointer-events-none absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#E5A93B]/20 blur-3xl"></div>
+      <div class="pointer-events-none absolute top-1/2 right-12 w-64 h-64 rounded-full bg-[#A61C3C]/20 blur-3xl"></div>
+
+      <!-- Marca -->
+      <div class="relative z-10 flex items-center gap-3.5">
+        <div class="w-12 h-12 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-2 flex items-center justify-center shadow-lg">
+          <!-- En Next.js: <img src="/logo.png" alt="Logo SIMA" class="w-full h-full object-contain" /> con fallback SVG -->
+          <svg viewBox="0 0 64 64" class="w-full h-full" fill="none" aria-hidden="true">
+            <circle cx="28" cy="28" r="20" fill="#A61C3C" stroke="#E2E8F0" stroke-width="4"/>
+            <rect x="17" y="16" width="6" height="24" rx="1" fill="#FFFFFF"/>
+            <rect x="25" y="13" width="6" height="27" rx="1" fill="#15274D"/>
+            <rect x="33" y="10" width="6" height="30" rx="1" fill="#E5A93B"/>
+            <path d="M43 43L56 56" stroke="#E5A93B" stroke-width="7" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <span class="block text-lg font-black tracking-tight leading-none">SIMA</span>
+          <span class="block text-[11px] font-semibold uppercase tracking-widest text-indigo-200/90 mt-1">
+            Contraloría Universitaria
+          </span>
+        </div>
+      </div>
+
+      <!-- Bienvenida contextual (redacción neutra válida para CONTRALOR, AUDITOR y JEFA) -->
+      <div class="relative z-10 max-w-xl space-y-8 my-auto py-8">
+        <div class="space-y-4">
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-white/10 border border-white/15 text-[#F6C453]">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            Invitación Oficial de Registro
+          </span>
+          <h1 class="text-4xl xl:text-5xl font-black tracking-tight leading-[1.12]">
+            Te damos la bienvenida a la red SIMA
+          </h1>
+          <p class="text-base text-slate-300 leading-relaxed">
+            Tu alta fue autorizada dentro de la Red de Contralorías Universitarias. Solo necesitas crear tu contraseña personal para activar tu acceso e ingresar automáticamente a tu espacio de trabajo.
+          </p>
+        </div>
+
+        <!-- Tarjeta flotante de garantías -->
+        <div class="animate-float rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-5 grid grid-cols-2 gap-4">
+          <div class="space-y-1">
+            <p class="text-xs font-bold text-[#F6C453]">Acceso personal e intransferible</p>
+            <p class="text-[11px] text-slate-300 leading-snug">Nadie más conoce tu contraseña; tus entregas y dictámenes quedan firmados con tu identidad.</p>
+          </div>
+          <div class="space-y-1">
+            <p class="text-xs font-bold text-emerald-300">Vigencia controlada</p>
+            <p class="text-[11px] text-slate-300 leading-snug">El enlace de activación es de un solo uso y caduca a las 72 horas de su emisión.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="relative z-10 flex items-center justify-between text-xs text-slate-400 border-t border-white/10 pt-5">
+        <span>Universidad de Guadalajara · Red de Contralorías</span>
+        <span class="font-semibold text-slate-300">Alta por Invitación</span>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         PANEL DERECHO: ACTIVACIÓN DE CUENTA POR INVITACIÓN (US_10)
+         Ruta Frontend: /invitacion?token=...
+         Seguridad FE:  Leer `token` al montar en estado de React y limpiar URL con
+                        window.history.replaceState({}, '', '/invitacion').
+         Endpoints:
+           1) POST /api/v1/auth/invitaciones/validar  { token }
+              -> 200 { nombre_completo, correo, rol, centro: { id, clave, nombre } | null, expira_en }
+              -> 401 TOKEN_INVALIDO_O_EXPIRADO | 409 CENTRO_CON_CONTRALOR_ACTIVO
+           2) POST /api/v1/auth/invitaciones/aceptar  { token, password }
+              -> 200 { usuario } + Set-Cookie (sb_access_token, sb_refresh_token) -> auto-login y redirect
+                 (si rol es CONTRALOR/AUDITOR y centro_id === null -> redirect a /sin-centro)
+              -> 400 PASSWORD_DEBIL | 401 TOKEN_INVALIDO_O_EXPIRADO | 409 CENTRO_CON_CONTRALOR_ACTIVO | 429
+         ===================================================================== -->
+    <main class="lg:col-span-6 xl:col-span-5 flex flex-col justify-center p-6 sm:p-10 bg-white relative">
+
+      <!-- [SOLO MOCK — NO IMPLEMENTAR EN NEXT.JS] Selector de estados para revisión UI/UX -->
+      <div class="mb-6 lg:mb-0 lg:absolute lg:top-4 lg:right-4 flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 text-[10px] font-bold">
+        <button type="button" data-estado="validando" onclick="aplicarEstado('validando')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">Validando</button>
+        <button type="button" data-estado="con_centro" onclick="aplicarEstado('con_centro')" class="estado-btn px-2 py-1 rounded-lg bg-white text-[#15274D] shadow-sm">Con Centro</button>
+        <button type="button" data-estado="sin_centro" onclick="aplicarEstado('sin_centro')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">Sin Centro</button>
+        <button type="button" data-estado="jefa" onclick="aplicarEstado('jefa')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">Rol Jefa</button>
+        <button type="button" data-estado="activando" onclick="aplicarEstado('activando')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">Activando</button>
+        <button type="button" data-estado="ocupado" onclick="aplicarEstado('ocupado')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">409 Ocupado</button>
+        <button type="button" data-estado="invalida" onclick="aplicarEstado('invalida')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">401 Inválida</button>
+      </div>
+
+      <div class="w-full max-w-md mx-auto">
+
+        <!-- Cabecera móvil compacta (visible < lg) -->
+        <div class="flex lg:hidden items-center gap-3 mb-6">
+          <div class="w-11 h-11 rounded-xl bg-[#15274D] p-2 flex items-center justify-center">
+            <svg viewBox="0 0 64 64" class="w-full h-full" fill="none" aria-hidden="true">
+              <circle cx="28" cy="28" r="20" fill="#A61C3C" stroke="#E2E8F0" stroke-width="4"/>
+              <rect x="17" y="16" width="6" height="24" rx="1" fill="#FFFFFF"/>
+              <rect x="25" y="13" width="6" height="27" rx="1" fill="#15274D"/>
+              <rect x="33" y="10" width="6" height="30" rx="1" fill="#E5A93B"/>
+              <path d="M43 43L56 56" stroke="#E5A93B" stroke-width="7" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <p class="text-base font-black text-[#15274D] leading-none">SIMA</p>
+            <p class="text-[11px] font-semibold text-slate-500">Sistema Integral de Monitoreo de Auditorías</p>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             ESTADO 0: VALIDANDO INVITACIÓN AL MONTAR
+             =============================================================== -->
+        <div id="vista-validando" role="status" aria-live="polite" class="hidden py-10 text-center space-y-4">
+          <div class="mx-auto w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center">
+            <svg class="w-7 h-7 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+            </svg>
+          </div>
+          <div class="space-y-1.5">
+            <h2 class="text-xl font-black text-[#15274D]">Verificando tu invitación</h2>
+            <p class="text-sm text-slate-500">Estamos consultando los datos de tu registro en SIMA...</p>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             ESTADO 1: INVITACIÓN VÁLIDA (Con Centro / Sin Centro / Rol Jefa)
+             =============================================================== -->
+        <div id="vista-valida" class="space-y-5">
+          <div class="space-y-2">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/>
+              </svg>
+              Invitación verificada
+            </span>
+            <h2 class="text-2xl sm:text-3xl font-black tracking-tight text-[#15274D]">
+              Activa tu cuenta
+            </h2>
+            <p class="text-sm text-slate-500">
+              Verifica tus datos asignados y establece tu contraseña de acceso.
+            </p>
+          </div>
+
+          <!-- Datos de solo lectura provenientes de POST /api/v1/auth/invitaciones/validar -->
+          <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+            <div class="flex items-center gap-3 pb-3 border-b border-slate-200/80">
+              <div id="inv-avatar" class="w-10 h-10 rounded-full bg-[#15274D] text-white font-bold text-xs flex items-center justify-center shrink-0">
+                LM
+              </div>
+              <div class="min-w-0">
+                <p id="inv-nombre" class="text-sm font-bold text-slate-800 truncate">Mtra. Laura Méndez Ruiz</p>
+                <p id="inv-correo" class="text-xs text-slate-500 truncate">laura.mendez@academicos.udg.mx</p>
+              </div>
+            </div>
+
+            <div id="inv-meta-grid" class="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Rol asignado</span>
+                <span id="inv-rol-badge" class="inline-block mt-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold border border-indigo-100">
+                  Contralor Titular
+                </span>
+              </div>
+              <div id="inv-centro-col">
+                <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Centro Universitario</span>
+                <span id="inv-centro-badge" class="inline-block mt-1 px-2 py-0.5 rounded bg-white text-slate-800 font-bold border border-slate-200">
+                  CUCEA
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Aviso contextual cuando rol es CONTRALOR/AUDITOR con centro === null -->
+          <div id="aviso-sin-centro" class="hidden rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900 flex items-start gap-2.5">
+            <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <p>Tu cuenta iniciará <strong>sin plantel asignado</strong>. Al activar ingresarás a una vista de espera hasta que Jefatura te vincule a un Centro Universitario.</p>
+          </div>
+
+          <!-- Banner de error en envío (400 PASSWORD_DEBIL / 429 / error de red) -->
+          <div id="banner-error-activar" role="alert" aria-live="assertive"
+               class="hidden rounded-xl bg-red-50 border border-red-200 p-3.5 text-xs text-red-900 flex items-start gap-3">
+            <svg class="w-5 h-5 text-red-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <div>
+              <p class="font-bold text-red-950">No se pudo activar tu cuenta</p>
+              <p class="mt-0.5 text-red-800">Verifica que tu contraseña cumpla los requisitos mínimos e intenta nuevamente.</p>
+            </div>
+          </div>
+
+          <!-- Formulario de creación de contraseña -->
+          <form class="space-y-4" onsubmit="event.preventDefault(); aplicarEstado('activando');">
+            <div>
+              <label for="inv-pass" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                Contraseña personal
+              </label>
+              <div class="relative">
+                <input id="inv-pass" name="password" type="password" required autocomplete="new-password"
+                  oninput="validarInvPassword()" placeholder="Mínimo 10 caracteres"
+                  class="w-full pl-4 pr-11 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed transition-all" />
+                <button id="btn-toggle-inv1" type="button" aria-label="Mostrar contraseña personal" aria-pressed="false"
+                  onclick="toggleInvPassword('inv-pass', 'btn-toggle-inv1')"
+                  class="absolute right-3 top-2.5 p-1 text-slate-400 hover:text-indigo-600 rounded-lg transition-colors">
+                  <svg class="eye-open w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                  </svg>
+                  <svg class="eye-closed hidden w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label for="inv-pass2" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                Confirmar contraseña
+              </label>
+              <div class="relative">
+                <input id="inv-pass2" name="confirmar_password" type="password" required autocomplete="new-password"
+                  oninput="validarInvPassword()" placeholder="Repite tu contraseña"
+                  class="w-full pl-4 pr-11 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed transition-all" />
+                <button id="btn-toggle-inv2" type="button" aria-label="Mostrar confirmación de contraseña" aria-pressed="false"
+                  onclick="toggleInvPassword('inv-pass2', 'btn-toggle-inv2')"
+                  class="absolute right-3 top-2.5 p-1 text-slate-400 hover:text-indigo-600 rounded-lg transition-colors">
+                  <svg class="eye-open w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                  </svg>
+                  <svg class="eye-closed hidden w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Checklist reutilizable: ChecklistPoliticaPassword -->
+            <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-1.5">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Requisitos de seguridad</p>
+              <ul class="grid grid-cols-1 sm:grid-cols-2 gap-1 text-xs">
+                <li id="inv-len" class="flex items-center gap-2 text-slate-500"><span>○</span> Mínimo 10 caracteres</li>
+                <li id="inv-upper" class="flex items-center gap-2 text-slate-500"><span>○</span> Una mayúscula</li>
+                <li id="inv-lower" class="flex items-center gap-2 text-slate-500"><span>○</span> Una minúscula</li>
+                <li id="inv-num" class="flex items-center gap-2 text-slate-500"><span>○</span> Un número</li>
+                <li id="inv-match" class="flex items-center gap-2 text-slate-500 sm:col-span-2"><span>○</span> Las contraseñas coinciden</li>
+              </ul>
+            </div>
+
+            <button id="btn-activar" type="submit" disabled
+              class="w-full py-3 px-4 rounded-xl bg-indigo-600 disabled:bg-slate-300 disabled:shadow-none disabled:cursor-not-allowed hover:bg-indigo-700 text-white text-sm font-bold shadow-lg shadow-indigo-200 transition-all flex items-center justify-center gap-2">
+              <span id="activar-normal">Activar cuenta y entrar a SIMA</span>
+              <span id="activar-loading" class="hidden flex items-center gap-2">
+                <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                </svg>
+                <span>Activando tu cuenta...</span>
+              </span>
+            </button>
+          </form>
+        </div>
+
+        <!-- ===============================================================
+             ESTADO 2: CONFLICTO DE CENTRO OCUPADO (409 CENTRO_CON_CONTRALOR_ACTIVO)
+             Ocurre si otro Contralor Titular ocupó el centro mientras la invitación estaba pendiente
+             =============================================================== -->
+        <div id="vista-ocupado" role="alert" aria-live="assertive" class="hidden space-y-6 text-center">
+          <div class="mx-auto w-14 h-14 rounded-2xl bg-red-50 border border-red-200 text-red-600 flex items-center justify-center">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+            </svg>
+          </div>
+          <div class="space-y-2">
+            <span class="inline-block px-2.5 py-0.5 rounded-md bg-red-50 border border-red-200 text-[11px] font-bold uppercase tracking-wider text-red-700">
+              Centro Universitario ocupado
+            </span>
+            <h2 class="text-2xl font-black text-[#15274D]">El plantel ya cuenta con un Contralor Titular</h2>
+            <p class="text-sm text-slate-500 leading-relaxed">
+              Mientras esta invitación se encontraba pendiente, el centro <strong class="text-slate-700">CUCEA</strong> recibió otra asignación activa. Contacta a la <strong class="text-slate-700">Jefatura de Auditoría</strong> para actualizar tu adscripción y emitir una nueva invitación.
+            </p>
+          </div>
+          <a href="/login"
+            class="inline-block w-full py-3 rounded-xl bg-[#15274D] hover:bg-indigo-700 text-white text-sm font-bold transition-colors">
+            Ir a iniciar sesión
+          </a>
+        </div>
+
+        <!-- ===============================================================
+             ESTADO 3: INVITACIÓN EXPIRADA, REVOCADA O YA UTILIZADA (401 TOKEN_INVALIDO_O_EXPIRADO)
+             =============================================================== -->
+        <div id="vista-invalida" role="alert" aria-live="assertive" class="hidden space-y-6 text-center">
+          <div class="mx-auto w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+            </svg>
+          </div>
+          <div class="space-y-2">
+            <span class="inline-block px-2.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[11px] font-bold uppercase tracking-wider text-amber-700">
+              Invitación no disponible
+            </span>
+            <h2 class="text-2xl font-black text-[#15274D]">Este enlace expiró o fue revocado</h2>
+            <p class="text-sm text-slate-500 leading-relaxed">
+              Las invitaciones de SIMA tienen una vigencia de 72 horas, son de un solo uso y pueden ser revocadas. Solicita que te reenvíen una nueva invitación a tu correo institucional.
+            </p>
+          </div>
+          <a href="/login"
+            class="inline-block w-full py-3 rounded-xl bg-[#15274D] hover:bg-indigo-700 text-white text-sm font-bold transition-colors">
+            Ir a iniciar sesión
+          </a>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <script>
+    function toggleInvPassword(inputId, btnId) {
+      const input = document.getElementById(inputId);
+      const btn = document.getElementById(btnId);
+      const visible = input.type === 'password';
+      input.type = visible ? 'text' : 'password';
+      btn.setAttribute('aria-pressed', String(visible));
+      btn.querySelector('.eye-open').classList.toggle('hidden', visible);
+      btn.querySelector('.eye-closed').classList.toggle('hidden', !visible);
+    }
+
+    function pintarInv(id, ok) {
+      const el = document.getElementById(id);
+      el.className = 'flex items-center gap-2 ' + (id === 'inv-match' ? 'sm:col-span-2 ' : '') + (ok ? 'text-emerald-700 font-bold' : 'text-slate-500');
+      el.querySelector('span').textContent = ok ? '✓' : '○';
+    }
+
+    function validarInvPassword() {
+      const p1 = document.getElementById('inv-pass').value;
+      const p2 = document.getElementById('inv-pass2').value;
+      const len = p1.length >= 10;
+      const upper = /[A-Z]/.test(p1);
+      const lower = /[a-z]/.test(p1);
+      const num = /\d/.test(p1);
+      const match = p1.length > 0 && p1 === p2;
+
+      pintarInv('inv-len', len);
+      pintarInv('inv-upper', upper);
+      pintarInv('inv-lower', lower);
+      pintarInv('inv-num', num);
+      pintarInv('inv-match', match);
+
+      const ok = len && upper && lower && num && match;
+      document.getElementById('btn-activar').disabled = !ok;
+      return ok;
+    }
+
+    function aplicarEstado(estado) {
+      const esForm = ['con_centro', 'sin_centro', 'jefa', 'activando'].includes(estado);
+
+      document.getElementById('vista-validando').classList.toggle('hidden', estado !== 'validando');
+      document.getElementById('vista-valida').classList.toggle('hidden', !esForm);
+      document.getElementById('vista-ocupado').classList.toggle('hidden', estado !== 'ocupado');
+      document.getElementById('vista-invalida').classList.toggle('hidden', estado !== 'invalida');
+
+      const activando = estado === 'activando';
+      const p1 = document.getElementById('inv-pass');
+      const p2 = document.getElementById('inv-pass2');
+      const btn = document.getElementById('btn-activar');
+
+      p1.disabled = activando;
+      p2.disabled = activando;
+      document.getElementById('activar-normal').classList.toggle('hidden', activando);
+      document.getElementById('activar-loading').classList.toggle('hidden', !activando);
+
+      if (activando) {
+        btn.disabled = true;
+      } else if (esForm) {
+        validarInvPassword();
+      }
+
+      if (estado === 'con_centro') {
+        document.getElementById('inv-avatar').textContent = 'LM';
+        document.getElementById('inv-nombre').textContent = 'Mtra. Laura Méndez Ruiz';
+        document.getElementById('inv-correo').textContent = 'laura.mendez@academicos.udg.mx';
+        document.getElementById('inv-rol-badge').textContent = 'Contralor Titular';
+        document.getElementById('inv-centro-col').classList.remove('hidden');
+        document.getElementById('inv-meta-grid').className = 'grid grid-cols-2 gap-3 text-xs';
+        document.getElementById('inv-centro-badge').textContent = 'CUCEA';
+        document.getElementById('inv-centro-badge').className = 'inline-block mt-1 px-2 py-0.5 rounded bg-white text-slate-800 font-bold border border-slate-200';
+        document.getElementById('aviso-sin-centro').classList.add('hidden');
+      } else if (estado === 'sin_centro') {
+        document.getElementById('inv-avatar').textContent = 'DM';
+        document.getElementById('inv-nombre').textContent = 'Lic. Diego Morales Soto';
+        document.getElementById('inv-correo').textContent = 'diego.morales@academicos.udg.mx';
+        document.getElementById('inv-rol-badge').textContent = 'Auditor Auxiliar';
+        document.getElementById('inv-centro-col').classList.remove('hidden');
+        document.getElementById('inv-meta-grid').className = 'grid grid-cols-2 gap-3 text-xs';
+        document.getElementById('inv-centro-badge').textContent = 'Sin centro asignado';
+        document.getElementById('inv-centro-badge').className = 'inline-block mt-1 px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-bold border border-amber-200';
+        document.getElementById('aviso-sin-centro').classList.remove('hidden');
+      } else if (estado === 'jefa') {
+        document.getElementById('inv-avatar').textContent = 'EV';
+        document.getElementById('inv-nombre').textContent = 'Mtra. Elena Vázquez Morales';
+        document.getElementById('inv-correo').textContent = 'elena.vazquez@academicos.udg.mx';
+        document.getElementById('inv-rol-badge').textContent = 'Jefa de Auditoría';
+        document.getElementById('inv-centro-col').classList.add('hidden');
+        document.getElementById('inv-meta-grid').className = 'grid grid-cols-1 gap-3 text-xs';
+        document.getElementById('aviso-sin-centro').classList.add('hidden');
+      }
+
+      document.querySelectorAll('.estado-btn').forEach((b) => {
+        const activo = b.dataset.estado === estado;
+        b.className = activo
+          ? 'estado-btn px-2 py-1 rounded-lg bg-white text-[#15274D] shadow-sm'
+          : 'estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800';
+      });
+    }
+  </script>
+</body>
+</html>
