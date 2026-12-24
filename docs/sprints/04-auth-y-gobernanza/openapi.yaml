@@ -16,9 +16,9 @@ info:
     - Todos los identificadores de persona en rutas y payloads corresponden a `Usuario.id` (UUID v4).
 
 servers:
-  - url: http://localhost:3000/api/v1
+  - url: http://localhost:3000
     description: Backend NestJS local (Docker)
-  - url: http://localhost:4010/api/v1
+  - url: http://localhost:4010
     description: Stoplight Prism Mock Server (Contract-First)
 
 tags:
@@ -30,7 +30,7 @@ tags:
     description: Administración global de Centros Universitarios y asignación de Jefaturas (Rol CONTRALOR_GENERAL).
 
 paths:
-  /auth/login:
+  /api/v1/auth/login:
     post:
       tags: [Autenticación]
       summary: Iniciar sesión con credenciales institucionales
@@ -102,7 +102,7 @@ paths:
                       bloqueado_hasta: '2026-12-23T19:00:00.000Z'
                       minutos_restantes: 15
 
-  /auth/me:
+  /api/v1/auth/me:
     get:
       tags: [Autenticación]
       summary: Obtener la sesión vigente del usuario autenticado
@@ -130,7 +130,7 @@ paths:
         '401':
           $ref: '#/components/responses/UnauthorizedError'
 
-  /auth/refresh:
+  /api/v1/auth/refresh:
     post:
       tags: [Autenticación]
       summary: Renovar Access Token mediante rotación de Refresh Token
@@ -156,7 +156,7 @@ paths:
         '401':
           $ref: '#/components/responses/UnauthorizedError'
 
-  /auth/logout:
+  /api/v1/auth/logout:
     post:
       tags: [Autenticación]
       summary: Cerrar sesión del dispositivo actual
@@ -177,7 +177,7 @@ paths:
         '401':
           $ref: '#/components/responses/UnauthorizedError'
 
-  /auth/logout-all:
+  /api/v1/auth/logout-all:
     post:
       tags: [Autenticación]
       summary: Cerrar todas las sesiones activas en todos los dispositivos
@@ -198,7 +198,7 @@ paths:
         '401':
           $ref: '#/components/responses/UnauthorizedError'
 
-  /auth/cambiar-password:
+  /api/v1/auth/cambiar-password:
     post:
       tags: [Autenticación]
       summary: Cambiar contraseña estando autenticado
@@ -247,7 +247,7 @@ paths:
                 message: La contraseña actual es incorrecta.
                 violationCode: CREDENCIALES_INVALIDAS
 
-  /auth/recuperar-password:
+  /api/v1/auth/recuperar-password:
     post:
       tags: [Autenticación]
       summary: Solicitar enlace temporal de recuperación de contraseña (autoservicio)
@@ -275,7 +275,7 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
 
-  /auth/restablecer-password/validar:
+  /api/v1/auth/restablecer-password/validar:
     post:
       tags: [Autenticación]
       summary: Pre-validar vigencia de un token de recuperación sin consumirlo
@@ -299,7 +299,7 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
 
-  /auth/restablecer-password:
+  /api/v1/auth/restablecer-password:
     post:
       tags: [Autenticación]
       summary: Definir nueva contraseña mediante token de recuperación
@@ -329,7 +329,7 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
 
-  /auth/invitaciones/validar:
+  /api/v1/auth/invitaciones/validar:
     post:
       tags: [Autenticación]
       summary: Pre-validar token de invitación y obtener datos de solo lectura
@@ -382,7 +382,7 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
 
-  /auth/invitaciones/aceptar:
+  /api/v1/auth/invitaciones/aceptar:
     post:
       tags: [Autenticación]
       summary: Aceptar invitación, crear contraseña y abrir sesión automáticamente
@@ -423,7 +423,7 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
 
-  /personal/resumen:
+  /api/v1/personal/resumen:
     get:
       tags: [Gestión de Personal]
       summary: Obtener panel integral de centros, titulares, auditores, usuarios sin centro e inhabilitados
@@ -451,7 +451,7 @@ paths:
         '403':
           $ref: '#/components/responses/ForbiddenError'
 
-  /personal/invitaciones:
+  /api/v1/personal/invitaciones:
     get:
       tags: [Gestión de Personal]
       summary: Listar invitaciones de la jurisdicción actual
@@ -562,7 +562,7 @@ paths:
                       centro_clave: CUCEI
                       contralor_actual_nombre: Mtro. Braulio Vicente Rodríguez
 
-  /personal/invitaciones/{invitacionId}/reenviar:
+  /api/v1/personal/invitaciones/{invitacionId}/reenviar:
     post:
       tags: [Gestión de Personal]
       summary: Reenviar invitación pendiente rotando su token y reiniciando vigencia (72h)
@@ -588,7 +588,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFoundError'
 
-  /personal/invitaciones/{invitacionId}/revocar:
+  /api/v1/personal/invitaciones/{invitacionId}/revocar:
     post:
       tags: [Gestión de Personal]
       summary: Revocar invitación pendiente
@@ -616,7 +616,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFoundError'
 
-  /personal/usuarios/{usuarioId}/centro:
+  /api/v1/personal/usuarios/{usuarioId}/centro:
     patch:
       tags: [Gestión de Personal]
       summary: Asignar, trasladar o desasignar el Centro Universitario de un Contralor o Auditor
@@ -654,7 +654,7 @@ paths:
         '409':
           $ref: '#/components/responses/CentroOcupadoError'
 
-  /personal/contralores/intercambiar:
+  /api/v1/personal/contralores/intercambiar:
     post:
       tags: [Gestión de Personal]
       summary: Intercambio bienal atómico entre dos Contralores Titulares activos (A ↔ B)
@@ -688,7 +688,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFoundError'
 
-  /personal/usuarios/{usuarioId}/inhabilitar:
+  /api/v1/personal/usuarios/{usuarioId}/inhabilitar:
     post:
       tags: [Gestión de Personal]
       summary: Inhabilitar cuenta (baja lógica auditable) preservando todo el historial
@@ -724,7 +724,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFoundError'
 
-  /personal/usuarios/{usuarioId}/reactivar:
+  /api/v1/personal/usuarios/{usuarioId}/reactivar:
     post:
       tags: [Gestión de Personal]
       summary: Reactivar cuenta inhabilitada conservando su historial
@@ -759,7 +759,7 @@ paths:
         '409':
           $ref: '#/components/responses/CentroOcupadoError'
 
-  /personal/usuarios/{usuarioId}/enviar-recuperacion:
+  /api/v1/personal/usuarios/{usuarioId}/enviar-recuperacion:
     post:
       tags: [Gestión de Personal]
       summary: Enviar enlace de recuperación de contraseña asistido por Jefatura
@@ -788,7 +788,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFoundError'
 
-  /personal/usuarios/{usuarioId}/historial-centros:
+  /api/v1/personal/usuarios/{usuarioId}/historial-centros:
     get:
       tags: [Gestión de Personal]
       summary: Consultar historial inmutable de adscripciones a centros de un usuario (carga lazy)
@@ -811,7 +811,7 @@ paths:
           $ref: '#/components/responses/ForbiddenError'
         '404':
           $ref: '#/components/responses/NotFoundError'
-  /centros:
+  /api/v1/centros:
     get:
       tags: [Centros (Gobernanza)]
       summary: Listar todos los Centros Universitarios con su Jefatura y titular (Rol CONTRALOR_GENERAL)
@@ -860,7 +860,7 @@ paths:
         '409':
           $ref: '#/components/responses/EntidadRepetidaError'
 
-  /centros/{centroId}:
+  /api/v1/centros/{centroId}:
     patch:
       tags: [Centros (Gobernanza)]
       summary: Editar datos base o vigencia de un Centro Universitario (Rol CONTRALOR_GENERAL)
@@ -894,7 +894,7 @@ paths:
         '409':
           $ref: '#/components/responses/EntidadRepetidaError'
 
-  /centros/{centroId}/jefa:
+  /api/v1/centros/{centroId}/jefa:
     patch:
       tags: [Centros (Gobernanza)]
       summary: Asignar o retirar la Jefa Titular responsable de un Centro Universitario (Rol CONTRALOR_GENERAL)
