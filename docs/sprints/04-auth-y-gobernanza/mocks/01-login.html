@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIMA — Iniciar Sesión</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float { animation: floatSlow 6s ease-in-out infinite; }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800 font-sans antialiased">
+  <div class="min-h-screen grid grid-cols-1 lg:grid-cols-12">
+
+    <!-- =====================================================================
+         PANEL IZQUIERDO: IDENTIDAD INSTITUCIONAL SIMA (AuthSplitLayout compartido)
+         En Next.js: extraer como componente compartido para (auth)/*
+         ===================================================================== -->
+    <section class="hidden lg:flex lg:col-span-6 xl:col-span-7 relative overflow-hidden bg-[#15274D] text-white flex-col justify-between p-12 xl:p-16">
+      <div class="pointer-events-none absolute inset-0 opacity-15"
+           style="background-image: radial-gradient(#ffffff 1px, transparent 1px); background-size: 28px 28px;"></div>
+      <div class="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-indigo-500/25 blur-3xl"></div>
+      <div class="pointer-events-none absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#E5A93B]/20 blur-3xl"></div>
+      <div class="pointer-events-none absolute top-1/2 right-12 w-64 h-64 rounded-full bg-[#A61C3C]/20 blur-3xl"></div>
+
+      <!-- Barra superior de marca -->
+      <div class="relative z-10 flex items-center gap-3.5">
+        <div class="w-12 h-12 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-2 flex items-center justify-center shadow-lg">
+          <!-- En Next.js: <img src="/logo.png" alt="Logo SIMA" class="w-full h-full object-contain" /> con fallback SVG -->
+          <svg viewBox="0 0 64 64" class="w-full h-full" fill="none" aria-hidden="true">
+            <circle cx="28" cy="28" r="20" fill="#A61C3C" stroke="#E2E8F0" stroke-width="4"/>
+            <rect x="17" y="16" width="6" height="24" rx="1" fill="#FFFFFF"/>
+            <rect x="25" y="13" width="6" height="27" rx="1" fill="#15274D"/>
+            <rect x="33" y="10" width="6" height="30" rx="1" fill="#E5A93B"/>
+            <path d="M43 43L56 56" stroke="#E5A93B" stroke-width="7" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <span class="block text-lg font-black tracking-tight leading-none">SIMA</span>
+          <span class="block text-[11px] font-semibold uppercase tracking-widest text-indigo-200/90 mt-1">
+            Contraloría Universitaria
+          </span>
+        </div>
+      </div>
+
+      <!-- Mensaje central + Pilares -->
+      <div class="relative z-10 max-w-xl space-y-8 my-auto py-8">
+        <div class="space-y-4">
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-white/10 border border-white/15 text-[#F6C453]">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            Red Universitaria de Auditoría
+          </span>
+          <h1 class="text-4xl xl:text-5xl font-black tracking-tight leading-[1.12]">
+            Sistema Integral de Monitoreo de Auditorías
+          </h1>
+          <p class="text-base text-slate-300 leading-relaxed">
+            Centraliza la planeación del POA, el seguimiento de evidencias y la emisión de dictámenes con trazabilidad inmutable por Centro Universitario.
+          </p>
+        </div>
+
+        <div class="animate-float grid grid-cols-3 gap-3.5 pt-2">
+          <div class="rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-4 space-y-2">
+            <div class="w-8 h-8 rounded-lg bg-emerald-400/20 text-emerald-300 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+              </svg>
+            </div>
+            <p class="text-xs font-bold text-white">Histórico Inmutable</p>
+            <p class="text-[11px] text-slate-300 leading-snug">Versionado íntegro de entregas y dictámenes.</p>
+          </div>
+
+          <div class="rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-4 space-y-2">
+            <div class="w-8 h-8 rounded-lg bg-[#E5A93B]/25 text-[#F6C453] flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              </svg>
+            </div>
+            <p class="text-xs font-bold text-white">Semáforos en Vivo</p>
+            <p class="text-[11px] text-slate-300 leading-snug">Control determinista de fechas y rezagos.</p>
+          </div>
+
+          <div class="rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-4 space-y-2">
+            <div class="w-8 h-8 rounded-lg bg-indigo-400/25 text-indigo-200 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+              </svg>
+            </div>
+            <p class="text-xs font-bold text-white">Gestión por Plantel</p>
+            <p class="text-[11px] text-slate-300 leading-snug">Aislamiento estricto por Centro Universitario.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pie institucional -->
+      <div class="relative z-10 flex items-center justify-between text-xs text-slate-400 border-t border-white/10 pt-5">
+        <span>Universidad de Guadalajara · Red de Contralorías</span>
+        <span class="font-semibold text-slate-300">Acceso Restringido</span>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         PANEL DERECHO: FORMULARIO DE ACCESO (POST /api/v1/auth/login)
+         Payload: { correo, password, recordar_dispositivo }
+         ===================================================================== -->
+    <main class="lg:col-span-6 xl:col-span-5 flex flex-col justify-center p-6 sm:p-10 bg-white relative">
+
+      <!-- [SOLO MOCK — NO IMPLEMENTAR EN NEXT.JS] Selector de estados para revisión UI/UX -->
+      <div class="mb-6 lg:mb-0 lg:absolute lg:top-4 lg:right-4 flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 text-[10px] font-bold">
+        <button type="button" data-estado="normal" onclick="aplicarEstado('normal')" class="estado-btn px-2 py-1 rounded-lg bg-white text-[#15274D] shadow-sm">Normal</button>
+        <button type="button" data-estado="loading" onclick="aplicarEstado('loading')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">Cargando</button>
+        <button type="button" data-estado="credenciales" onclick="aplicarEstado('credenciales')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">401 Clave</button>
+        <button type="button" data-estado="inactiva" onclick="aplicarEstado('inactiva')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">401 Inactiva</button>
+        <button type="button" data-estado="bloqueada" onclick="aplicarEstado('bloqueada')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">429 Bloqueo</button>
+        <button type="button" data-estado="sesion" onclick="aplicarEstado('sesion')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">Sesión</button>
+        <button type="button" data-estado="reset" onclick="aplicarEstado('reset')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">Reset OK</button>
+      </div>
+
+      <div class="w-full max-w-md mx-auto space-y-6">
+
+        <!-- Cabecera móvil + título -->
+        <div class="space-y-2">
+          <div class="flex lg:hidden items-center gap-3 mb-4">
+            <div class="w-11 h-11 rounded-xl bg-[#15274D] p-2 flex items-center justify-center">
+              <svg viewBox="0 0 64 64" class="w-full h-full" fill="none" aria-hidden="true">
+                <circle cx="28" cy="28" r="20" fill="#A61C3C" stroke="#E2E8F0" stroke-width="4"/>
+                <rect x="17" y="16" width="6" height="24" rx="1" fill="#FFFFFF"/>
+                <rect x="25" y="13" width="6" height="27" rx="1" fill="#15274D"/>
+                <rect x="33" y="10" width="6" height="30" rx="1" fill="#E5A93B"/>
+                <path d="M43 43L56 56" stroke="#E5A93B" stroke-width="7" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div>
+              <p class="text-base font-black text-[#15274D] leading-none">SIMA</p>
+              <p class="text-[11px] font-semibold text-slate-500">Sistema Integral de Monitoreo de Auditorías</p>
+            </div>
+          </div>
+
+          <h2 class="text-2xl sm:text-3xl font-black tracking-tight text-[#15274D]">
+            Iniciar sesión
+          </h2>
+          <p class="text-sm text-slate-500">
+            Ingresa tus credenciales institucionales para acceder a tu espacio de trabajo.
+          </p>
+        </div>
+
+        <!-- =================================================================
+             BANNERS DE FEEDBACK CONTEXTUAL (renderizar máximo uno a la vez)
+             ================================================================= -->
+
+        <!-- Éxito tras restablecer contraseña (/login?reset=success) -->
+        <div id="banner-reset" role="status" aria-live="polite"
+             class="hidden rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs text-emerald-900 flex items-start gap-3">
+          <svg class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <div>
+            <p class="font-bold text-emerald-950">Contraseña actualizada</p>
+            <p class="mt-0.5 text-emerald-800">Tu nueva contraseña se guardó correctamente. Inicia sesión para continuar.</p>
+          </div>
+        </div>
+
+        <!-- Sesión expirada o revocada (/login?reason=session_expired | 401 SESION_REVOCADA) -->
+        <div id="banner-sesion" role="status" aria-live="polite"
+             class="hidden rounded-xl bg-indigo-50 border border-indigo-200 p-3.5 text-xs text-indigo-900 flex items-start gap-3">
+          <svg class="w-5 h-5 text-indigo-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <div>
+            <p class="font-bold text-indigo-950">Tu sesión finalizó</p>
+            <p class="mt-0.5 text-indigo-800">Por seguridad o por cambios en tu cuenta, vuelve a ingresar tus credenciales.</p>
+          </div>
+        </div>
+
+        <!-- 401 CREDENCIALES_INVALIDAS (mensaje genérico anti-enumeración) -->
+        <div id="banner-credenciales" role="alert" aria-live="assertive"
+             class="hidden rounded-xl bg-red-50 border border-red-200 p-3.5 text-xs text-red-900 flex items-start gap-3">
+          <svg class="w-5 h-5 text-red-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <div>
+            <p class="font-bold text-red-950">Credenciales incorrectas</p>
+            <p class="mt-0.5 text-red-800">El correo o la contraseña no coinciden. Verifica tus datos e intenta nuevamente.</p>
+          </div>
+        </div>
+
+        <!-- 401 CUENTA_INACTIVA -->
+        <div id="banner-inactiva" role="alert" aria-live="assertive"
+             class="hidden rounded-xl bg-red-50 border border-red-200 p-3.5 text-xs text-red-900 flex items-start gap-3">
+          <svg class="w-5 h-5 text-red-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/>
+          </svg>
+          <div>
+            <p class="font-bold text-red-950">Cuenta inhabilitada</p>
+            <p class="mt-0.5 text-red-800">Tu cuenta se encuentra dada de baja en SIMA. Si consideras que es un error, contacta a la <strong>Jefatura de Auditoría</strong>.</p>
+          </div>
+        </div>
+
+        <!-- 429 CUENTA_BLOQUEADA_TEMPORALMENTE / Rate Limit -->
+        <div id="banner-bloqueada" role="alert" aria-live="assertive"
+             class="hidden rounded-xl bg-amber-50 border border-amber-300 p-3.5 text-xs text-amber-950 flex items-start gap-3">
+          <svg class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+          </svg>
+          <div>
+            <p class="font-bold text-amber-950">Acceso bloqueado temporalmente</p>
+            <p class="mt-0.5 text-amber-900">Se detectaron demasiados intentos fallidos. Espera <strong>15 minutos</strong> antes de reintentar o <a href="/recuperar-password" class="underline font-bold hover:text-indigo-700">restablece tu contraseña</a>.</p>
+          </div>
+        </div>
+
+        <!-- Formulario -->
+        <form class="space-y-5" onsubmit="event.preventDefault(); aplicarEstado('loading');">
+          <!-- Correo -->
+          <div>
+            <label for="email" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+              Correo institucional
+            </label>
+            <div class="relative">
+              <svg class="w-5 h-5 text-slate-400 absolute left-3.5 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+              </svg>
+              <input id="email" name="correo" type="email" required autocomplete="email"
+                placeholder="nombre.apellido@academicos.udg.mx"
+                class="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed transition-all" />
+            </div>
+          </div>
+
+          <!-- Contraseña -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="password" class="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                Contraseña
+              </label>
+              <a href="/recuperar-password" class="text-xs font-bold text-indigo-600 hover:text-indigo-800 transition-colors">
+                ¿Olvidaste tu contraseña?
+              </a>
+            </div>
+            <div class="relative">
+              <svg class="w-5 h-5 text-slate-400 absolute left-3.5 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+              </svg>
+              <input id="password" name="password" type="password" required autocomplete="current-password"
+                placeholder="••••••••••••"
+                class="w-full pl-11 pr-11 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed transition-all" />
+              <button id="btn-toggle-pass" type="button" aria-label="Mostrar contraseña" aria-pressed="false"
+                onclick="togglePassword()"
+                class="absolute right-3 top-2.5 p-1 text-slate-400 hover:text-indigo-600 rounded-lg transition-colors">
+                <!-- Icono: Ojo abierto (mostrar) -->
+                <svg id="icon-eye-open" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                </svg>
+                <!-- Icono: Ojo tachado (ocultar) -->
+                <svg id="icon-eye-closed" class="hidden w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Mantener sesión iniciada (mapea a recordar_dispositivo: boolean) -->
+          <label class="flex items-center gap-2.5 text-xs font-medium text-slate-600 cursor-pointer select-none">
+            <input id="remember" name="recordar_dispositivo" type="checkbox"
+              class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-60" />
+            <span>Mantener sesión iniciada en este dispositivo</span>
+          </label>
+
+          <!-- Botón principal (con estado loading) -->
+          <button id="btn-submit" type="submit"
+            class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 disabled:cursor-not-allowed active:scale-[0.99] text-white text-sm font-bold shadow-lg shadow-indigo-200 disabled:shadow-none transition-all flex items-center justify-center gap-2">
+            <!-- Estado normal -->
+            <span id="submit-normal" class="flex items-center gap-2">
+              <span>Entrar a SIMA</span>
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
+              </svg>
+            </span>
+            <!-- Estado cargando -->
+            <span id="submit-loading" class="hidden flex items-center gap-2">
+              <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+              </svg>
+              <span>Verificando credenciales...</span>
+            </span>
+          </button>
+        </form>
+
+        <!-- Aviso de acceso privado por invitación (sin botón de registro público) -->
+        <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-4 flex items-start gap-3">
+          <svg class="w-5 h-5 text-[#15274D] shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <p class="text-xs text-slate-500 leading-relaxed">
+            <strong class="font-bold text-slate-700">Registro privado:</strong> el acceso a SIMA se otorga únicamente mediante invitación oficial de la Jefatura de Auditoría o Contraloría General.
+          </p>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <script>
+    function togglePassword() {
+      const input = document.getElementById('password');
+      const btn = document.getElementById('btn-toggle-pass');
+      const visible = input.type === 'password';
+      input.type = visible ? 'text' : 'password';
+      btn.setAttribute('aria-pressed', String(visible));
+      btn.setAttribute('aria-label', visible ? 'Ocultar contraseña' : 'Mostrar contraseña');
+      document.getElementById('icon-eye-open').classList.toggle('hidden', visible);
+      document.getElementById('icon-eye-closed').classList.toggle('hidden', !visible);
+    }
+
+    function aplicarEstado(estado) {
+      const banners = ['reset', 'sesion', 'credenciales', 'inactiva', 'bloqueada'];
+      banners.forEach((b) => {
+        document.getElementById('banner-' + b).classList.toggle('hidden', b !== estado);
+      });
+
+      const cargando = estado === 'loading';
+      const errorCred = estado === 'credenciales';
+      const email = document.getElementById('email');
+      const pass = document.getElementById('password');
+      const remember = document.getElementById('remember');
+      const btn = document.getElementById('btn-submit');
+
+      email.disabled = cargando;
+      pass.disabled = cargando;
+      remember.disabled = cargando;
+      btn.disabled = cargando;
+
+      [email, pass].forEach((el) => {
+        el.classList.toggle('border-red-300', errorCred);
+        el.classList.toggle('bg-red-50/30', errorCred);
+        el.classList.toggle('border-slate-200', !errorCred);
+      });
+
+      document.getElementById('submit-normal').classList.toggle('hidden', cargando);
+      document.getElementById('submit-loading').classList.toggle('hidden', !cargando);
+
+      document.querySelectorAll('.estado-btn').forEach((b) => {
+        const activo = b.dataset.estado === estado;
+        b.className = activo
+          ? 'estado-btn px-2 py-1 rounded-lg bg-white text-[#15274D] shadow-sm'
+          : 'estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800';
+      });
+    }
+  </script>
+</body>
+</html>
