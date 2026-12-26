@@ -11,8 +11,13 @@ import { Permisos } from '../../domain/roles/permisos.enum';
 import { PERMISOS_KEY } from '@core/decorators/roles.decorador';
 import { Actor } from '../../domain/roles/actor.interface';
 
+interface AuthenticatedUser {
+  actor?: Actor;
+  permisos?: Permisos[];
+}
+
 interface AuthenticatedRequest extends Request {
-  user?: Actor;
+  user?: AuthenticatedUser;
 }
 
 @Injectable()
@@ -31,10 +36,11 @@ export class PermisosGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const actor = request.user;
+    const permisosUsuario =
+      request.user?.actor?.permisos ?? request.user?.permisos;
 
     // Validación defensiva
-    if (!actor) {
+    if (!request.user || !Array.isArray(permisosUsuario)) {
       throw new UnauthorizedException(
         'No se encontró una sesión activa. Asegúrate de usar JwtGuard antes de PermisosGuard.',
       );
@@ -42,7 +48,7 @@ export class PermisosGuard implements CanActivate {
 
     // Verificamos si el actor tiene AL MENOS UNO de los permisos requeridos por el endpoint.
     const tienePermiso = requiredPermisos.some((permiso) =>
-      actor.permisos.includes(permiso),
+      permisosUsuario.includes(permiso),
     );
 
     if (tienePermiso) {
