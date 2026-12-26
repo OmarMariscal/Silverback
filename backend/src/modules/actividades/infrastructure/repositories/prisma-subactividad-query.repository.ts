@@ -30,7 +30,13 @@ import type {
 } from '@modules/actividades/application/ports/subactividades-query.repository.interface';
 import { ActividadesSortColumn } from '@modules/actividades/enums/actividades-sort-column.enum';
 import { Injectable, NotImplementedException } from '@nestjs/common';
-import { EstadoArchivoEvidencia, EstadoDictamen, EstadoSubActividad, Prisma } from '@prisma/client';
+import {
+  EstadoArchivoEvidencia,
+  EstadoDictamen,
+  EstadoSolvencia,
+  EstadoSubActividad,
+  Prisma,
+} from '@prisma/client';
 
 @Injectable()
 export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRepository {
@@ -162,12 +168,6 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
     // TIE-BREAKER CRÍTICO: Garantiza que la paginación no duplique ni omita registros
     orderByPrisma.push({ id: 'asc' });
 
-    // TIE-BREAKER CRÍTICO: Garantiza que la paginación no duplique ni omita registros
-    orderByPrisma.push({ id: 'asc' });
-
-    // TIE-BREAKER CRÍTICO: Garantiza que la paginación no duplique ni omita registros
-    orderByPrisma.push({ id: 'asc' });
-
     // 3. Ejecución Transaccional Paralela (Máximo Rendimiento)
     // Dispara el Count y el Select al mismo tiempo en PostgreSQL
     const [totalItems, rawList] = await this.prisma.$transaction([
@@ -184,6 +184,34 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
           estado_operativo: true,
           fecha_envio: true,
           fecha_termino: true,
+          entregas: {
+            where: {
+              estado_dictamen: {
+                in: [
+                  EstadoDictamen.DEVUELTA_CON_OBSERVACIONES,
+                  EstadoDictamen.APROBADA,
+                ],
+              },
+            },
+            orderBy: { version: 'desc' },
+            take: 1,
+            select: {
+              _count: {
+                select: {
+                  observaciones: {
+                    where: {
+                      estado_solvencia: {
+                        in: [
+                          EstadoSolvencia.NO_SOLVENTADA,
+                          EstadoSolvencia.PARCIALMENTE_SOLVENTADA,
+                        ],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
       }),
     ]);
@@ -199,7 +227,7 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
       ),
       fecha_envio: raw.fecha_envio!,
       fecha_vencimiento_poa: raw.fecha_termino,
-      conteo_observaciones: 4, // HARDCODE se tiene que cambiar cuando se implemente el tema de las observacioens
+      conteo_observaciones: raw.entregas[0]?._count.observaciones ?? 0,
     }));
 
     // 6. Construcción de Metadatos
@@ -366,6 +394,34 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
       fecha_termino: true,
       fecha_envio: true,
       estado_operativo: true,
+      entregas: {
+        where: {
+          estado_dictamen: {
+            in: [
+              EstadoDictamen.DEVUELTA_CON_OBSERVACIONES,
+              EstadoDictamen.APROBADA,
+            ],
+          },
+        },
+        orderBy: { version: 'desc' },
+        take: 1,
+        select: {
+          _count: {
+            select: {
+              observaciones: {
+                where: {
+                  estado_solvencia: {
+                    in: [
+                      EstadoSolvencia.NO_SOLVENTADA,
+                      EstadoSolvencia.PARCIALMENTE_SOLVENTADA,
+                    ],
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
       actividad: {
         select: {
           porcentaje_global: true,
@@ -429,7 +485,7 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
 
         auditor_apoyo: auditorDeApoyo,
         codigo_estado: traducirEstadoSubActividadADominio(raw.estado_operativo),
-        cantidad_observaciones: 3, // Retorno ESTATICO. CAMBIAR EN LA ITERACIÓN 2
+        cantidad_observaciones: raw.entregas[0]?._count.observaciones ?? 0,
       };
     });
 
@@ -589,13 +645,16 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
     const raw = await this.prisma.subActividad.findUnique({
       where: { id: subActividadId },
       select: {
+        numero_orden: true,
         descripcion_tarea: true,
+        tipo: true,
         fecha_inicio: true,
         fecha_termino: true,
         actividad: {
           select: {
+            id: true,
             folio: true,
-            fecha_termino: true,
+            titulo: true,
             poa: {
               select: {
                 estado: true,
@@ -624,17 +683,28 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
             version: true,
             estado_dictamen: true,
             comentarios_entrega: true,
+            comentario_dictamen: true,
+            autorizada_con_pendientes: true,
             fecha_envio: true,
             fecha_dictamen: true,
+            dictaminado_por: {
+              select: {
+                id: true,
+                nombre_completo: true,
+              },
+            },
             evidencias: {
               select: { id: true },
             },
             observaciones: {
+              orderBy: { numero_secuencia: 'asc' },
               select: {
                 id: true,
                 numero_secuencia: true,
                 descripcion: true,
                 estado_solvencia: true,
+                version_origen: true,
+                version_solventada: true,
               },
             },
           },
@@ -644,26 +714,53 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
 
     if (!raw) return null;
 
-    // Observaciones activas: sólo de la última entrega DEVUELTA_CON_OBSERVACIONES,
-    // excluyendo las ya SOLVENTADAS.
-    const ultimaEntregaDevuelta = raw.entregas.find(
-      (e) => e.estado_dictamen === EstadoDictamen.DEVUELTA_CON_OBSERVACIONES,
-    );
-    const observacionesActivas = ultimaEntregaDevuelta
-      ? ultimaEntregaDevuelta.observaciones.filter(
+    // Última entrega dictaminada (DEVUELTA_CON_OBSERVACIONES o APROBADA)
+    const ultimaEntregaDictaminada =
+      raw.entregas.find(
+        (e) =>
+          e.estado_dictamen === EstadoDictamen.DEVUELTA_CON_OBSERVACIONES ||
+          e.estado_dictamen === EstadoDictamen.APROBADA,
+      ) ?? null;
+
+    const observacionesActivas = ultimaEntregaDictaminada
+      ? ultimaEntregaDictaminada.observaciones.filter(
         (o) => o.estado_solvencia !== 'SOLVENTADA',
       )
       : [];
 
+    const observacionesSolventadas = ultimaEntregaDictaminada
+      ? ultimaEntregaDictaminada.observaciones.filter(
+        (o) => o.estado_solvencia === 'SOLVENTADA',
+      )
+      : [];
+
+    const ultimaResolucion = ultimaEntregaDictaminada
+      ? {
+        version: ultimaEntregaDictaminada.version,
+        estado_dictamen: ultimaEntregaDictaminada.estado_dictamen,
+        comentario_dictamen: ultimaEntregaDictaminada.comentario_dictamen,
+        autorizada_con_pendientes:
+          ultimaEntregaDictaminada.autorizada_con_pendientes,
+        fecha_dictamen: ultimaEntregaDictaminada.fecha_dictamen,
+        dictaminado_por: ultimaEntregaDictaminada.dictaminado_por,
+      }
+      : null;
+
     // Comentario de la entrega más reciente
     const ultimoComentario = raw.entregas[0]?.comentarios_entrega ?? null;
 
-    // Cierre global del POA = fecha_termino de la actividad padre (proxy razonable)
-    const poaCierreGlobal = raw.actividad.fecha_termino ?? null;
+    // Cierre global del POA = 31/12/{anio_fiscal}
+    const poaCierreGlobal = new Date(
+      Date.UTC(raw.actividad.poa.anio_fiscal, 11, 31, 23, 59, 59),
+    );
 
     return {
-      folio: raw.actividad.folio,
+      actividadId: raw.actividad.id,
+      actividadFolio: raw.actividad.folio,
+      actividadTitulo: raw.actividad.titulo,
+      folio: raw.numero_orden,
       titulo: raw.descripcion_tarea,
+      tipo: traducirTipoSubActividadADominio(raw.tipo),
       centroClave: raw.actividad.poa.centro.clave,
       fechaInicio: raw.fecha_inicio,
       fechaTermino: raw.fecha_termino,
@@ -677,7 +774,18 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
         numero_secuencia: o.numero_secuencia,
         descripcion: o.descripcion,
         estado_solvencia: o.estado_solvencia,
+        version_origen: o.version_origen,
+        version_solventada: o.version_solventada,
       })),
+      observacionesSolventadas: observacionesSolventadas.map((o) => ({
+        id: o.id,
+        numero_secuencia: o.numero_secuencia,
+        descripcion: o.descripcion,
+        estado_solvencia: o.estado_solvencia,
+        version_origen: o.version_origen,
+        version_solventada: o.version_solventada,
+      })),
+      ultimaResolucion,
       historialVersiones: raw.entregas.map((e) => ({
         id: e.id,
         version: e.version,
@@ -700,6 +808,7 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
         id: true,
         version: true,
         estado_dictamen: true,
+        autorizada_con_pendientes: true,
         fecha_envio: true,
         fecha_dictamen: true,
       },
@@ -709,6 +818,7 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
       id: e.id,
       version: e.version,
       estado_dictamen: e.estado_dictamen,
+      autorizada_con_pendientes: e.autorizada_con_pendientes,
       fecha_envio: e.fecha_envio,
       fecha_dictamen: e.fecha_dictamen,
     }));
@@ -726,11 +836,22 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
       select: {
         version: true,
         estado_dictamen: true,
+        autorizada_con_pendientes: true,
         comentarios_entrega: true,
+        comentario_dictamen: true,
         fecha_envio: true,
         fecha_dictamen: true,
+        dictaminado_por: {
+          select: {
+            id: true,
+            nombre_completo: true,
+          },
+        },
         sub_actividad: {
           select: {
+            numero_orden: true,
+            descripcion_tarea: true,
+            tipo: true,
             actividad: {
               select: {
                 folio: true,
@@ -749,6 +870,7 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
             id: true,
             nombre_original: true,
             peso_bytes: true,
+            tipo_mime: true,
             fecha_creacion: true,
           },
         },
@@ -758,6 +880,9 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
             id: true,
             numero_secuencia: true,
             descripcion: true,
+            estado_solvencia: true,
+            version_origen: true,
+            version_solventada: true,
           },
         },
       },
@@ -766,14 +891,20 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
     if (!entrega) return null;
 
     return {
-      folio: entrega.sub_actividad.actividad.folio,
-      titulo: entrega.sub_actividad.actividad.titulo,
+      actividad_folio: entrega.sub_actividad.actividad.folio,
+      actividad_titulo: entrega.sub_actividad.actividad.titulo,
+      folio: entrega.sub_actividad.numero_orden,
+      titulo: entrega.sub_actividad.descripcion_tarea,
+      tipo: traducirTipoSubActividadADominio(entrega.sub_actividad.tipo),
       centroClave: entrega.sub_actividad.actividad.poa.centro.clave,
       version: entrega.version,
       estado_dictamen: entrega.estado_dictamen,
+      autorizada_con_pendientes: entrega.autorizada_con_pendientes,
       comentarios_entrega: entrega.comentarios_entrega,
+      comentario_dictamen: entrega.comentario_dictamen,
       fecha_envio: entrega.fecha_envio,
       fecha_dictamen: entrega.fecha_dictamen,
+      dictaminado_por: entrega.dictaminado_por,
       evidencias: entrega.evidencias,
       observaciones: entrega.observaciones,
     };
@@ -796,6 +927,7 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
         id: true,
         nombre_original: true,
         s3_key: true,
+        tipo_mime: true,
       },
     });
 
@@ -805,6 +937,7 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
       id: archivo.id,
       nombre_original: archivo.nombre_original,
       s3_key: archivo.s3_key,
+      tipo_mime: archivo.tipo_mime,
     };
   }
 }

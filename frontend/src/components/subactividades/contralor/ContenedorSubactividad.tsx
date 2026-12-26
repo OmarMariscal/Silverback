@@ -103,7 +103,7 @@ export default function ContenedorSubactividad({
             <VistaActual
               observaciones={vista.observacionesActivas}
               buzon={vista.buzon}
-              detallesOperacion={vista.detallesOperacion}
+              resolucion={vista.ultimaResolucion}
             />
           )}
         </div>

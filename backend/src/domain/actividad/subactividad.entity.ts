@@ -11,6 +11,8 @@ import { EvidenciaEntity } from './evidencia.entity';
 import { EntregaSubActividadEntity } from './entrega-subactividad.entity';
 import { EstadosArchivoEvidencia } from './estados-archivo-evidencia.enum';
 import { EstadosDictamen } from './estados-dictamen.enum';
+import { EstadosSolvencia } from './estados-solvencia.enum';
+import { ObservacionEntity } from './observacion.entity';
 import {
   construirObjectKeyEvidencia,
   sanitizarNombreArchivo,
@@ -20,6 +22,27 @@ import { ContextoEjecucionSubActividad } from './interfaces/contexto-ejecucion-s
 import { RegistrarIntencionEvidenciaParams } from './interfaces/registrar-intencion-evidencia-params.interface';
 import { ConsolidarEntregaParams } from './interfaces/consolidar-entrega-params.interface';
 import { ConsolidarEntregaResult } from './interfaces/consolidar-entrega-result.interface';
+import {
+  DetallesSalvedades,
+  DictaminarAprobacionParams,
+  DictaminarDevolucionParams,
+} from './interfaces/dictamen-observaciones-params.interface';
+import {
+  DictaminarEntregaResult,
+  ResumenObservacionesDominio,
+} from './interfaces/dictamen-result.interface';
+
+const MIN_JUSTIFICACION_SALVEDADES = 15;
+const MAX_COMENTARIO_DICTAMEN = 2000;
+
+interface SnapshotDictamenPreparado {
+  entregaActual: EntregaSubActividadEntity;
+  snapshotFinal: ObservacionEntity[];
+  comentarioNormalizado: string | null;
+  resumenObservaciones: ResumenObservacionesDominio;
+  pendientesTotales: number;
+  fechaDictamen: Date;
+}
 
 export class SubactividadEntity {
   private indiceOrden: number;
@@ -45,7 +68,7 @@ export class SubactividadEntity {
     private fechaTermino: Date,
     // Mutables (Cambian con las transiciones)
     private fechaEnvio: Date | null = null,
-    private mensajeResolucion: string | null = null,
+    private readonly mensajeResolucion: string | null = null,
     private bancoSubActividadId: string | null = null,
     private anioFiscal?: number,
   ) {
@@ -171,6 +194,7 @@ export class SubactividadEntity {
   public getFechaEnvio(): Date | null {
     return this.fechaEnvio;
   }
+  /** @deprecated Campo legado de lectura; el dominio ya no escribe sobre mensaje_observacion. */
   public getObservaciones(): string | null {
     return this.mensajeResolucion;
   }
@@ -475,6 +499,313 @@ export class SubactividadEntity {
     this.fechaEnvio = fechaReal;
   }
 
+  /**
+   * Prepara y valida todas las invariantes comunes de dictamen de Jefatura
+   * (autorización, jurisdicción, bloqueo optimista, arrastre íntegro y numeración).
+   */
+  private prepararSnapshotDictamen(
+    actorActual: Actor,
+    idUsuarioActual: string,
+    params: DictaminarDevolucionParams,
+    accionLog: string,
+  ): SnapshotDictamenPreparado {
+    validarPermisoDeDominio(
+      actorActual,
+      Permisos.GESTIONAR_SUPERVISION_SUBACTIVIDADES,
+      accionLog,
+    );
+    this.validarTenenciaEjecucion(actorActual, idUsuarioActual);
+
+    const { entregaActual } = params;
+
+    if (entregaActual !== null) {
+      if (entregaActual.getSubActividadId() !== this.id) {
+        throw new ReglaNegocioException(
+          `La entrega ${entregaActual.getId()} no pertenece a la sub-actividad ${this.id}.`,
+          CodigoDeViolacion.ACCESO_DENEGADO,
+        );
+      }
+
+      if (
+        entregaActual.getId() === params.entregaIdSolicitada &&
+        entregaActual.estaDictaminada()
+      ) {
+        throw new ReglaNegocioException(
+          'La entrega especificada ya fue dictaminada o no corresponde a la versión activa en revisión.',
+          CodigoDeViolacion.CONFLICTO_CONCURRENCIA,
+        );
+      }
+
+      if (
+        this.estado === EstadosActividades.EN_REVISION &&
+        entregaActual.getId() !== params.entregaIdSolicitada
+      ) {
+        throw new ReglaNegocioException(
+          'La entrega especificada ya fue dictaminada o no corresponde a la versión activa en revisión.',
+          CodigoDeViolacion.CONFLICTO_CONCURRENCIA,
+        );
+      }
+    }
+
+    this.validarEstadoInicial([EstadosActividades.EN_REVISION]);
+
+    if (
+      !entregaActual ||
+      entregaActual.getId() !== params.entregaIdSolicitada ||
+      !entregaActual.estaEnRevision()
+    ) {
+      throw new ReglaNegocioException(
+        'La entrega especificada ya fue dictaminada o no corresponde a la versión activa en revisión.',
+        CodigoDeViolacion.CONFLICTO_CONCURRENCIA,
+      );
+    }
+
+    const comentarioCrudo = params.comentarioDictamen?.trim() ?? '';
+    if (comentarioCrudo.length > MAX_COMENTARIO_DICTAMEN) {
+      throw new ReglaNegocioException(
+        `El comentario de dictamen no puede exceder ${MAX_COMENTARIO_DICTAMEN} caracteres.`,
+        CodigoDeViolacion.DATOS_INSUFICIENTES,
+      );
+    }
+    const comentarioNormalizado =
+      comentarioCrudo.length > 0 ? comentarioCrudo : null;
+
+    const mapaPrevias = new Map<number, ObservacionEntity>();
+    let maxSecuenciaPrevia = 0;
+
+    for (const obsPrevia of params.observacionesPrevias) {
+      const secuencia = obsPrevia.getNumeroSecuencia();
+      if (mapaPrevias.has(secuencia)) {
+        throw new ReglaNegocioException(
+          `Secuencia duplicada (#${secuencia}) en las observaciones previas de la sub-actividad.`,
+          CodigoDeViolacion.DATOS_INSUFICIENTES,
+        );
+      }
+      mapaPrevias.set(secuencia, obsPrevia);
+      if (secuencia > maxSecuenciaPrevia) {
+        maxSecuenciaPrevia = secuencia;
+      }
+    }
+
+    const generarId = params.generadorId ?? (() => crypto.randomUUID());
+    const secuenciasRecibidas = new Set<number>();
+    const snapshotArrastradas: ObservacionEntity[] = [];
+
+    for (const evaluacion of params.observacionesArrastradas) {
+      if (secuenciasRecibidas.has(evaluacion.numeroSecuencia)) {
+        throw new ReglaNegocioException(
+          `La secuencia #${evaluacion.numeroSecuencia} está duplicada en observaciones_arrastradas.`,
+          CodigoDeViolacion.DATOS_INSUFICIENTES,
+        );
+      }
+
+      const previa = mapaPrevias.get(evaluacion.numeroSecuencia);
+      if (!previa) {
+        throw new ReglaNegocioException(
+          `La observación arrastrada #${evaluacion.numeroSecuencia} no existe en la última entrega dictaminada.`,
+          CodigoDeViolacion.DATOS_INSUFICIENTES,
+        );
+      }
+
+      secuenciasRecibidas.add(evaluacion.numeroSecuencia);
+      snapshotArrastradas.push(
+        previa.evolucionarParaNuevaEntrega({
+          observacionId: generarId(),
+          nuevaEntregaId: entregaActual.getId(),
+          versionActual: entregaActual.getVersion(),
+          nuevaDescripcion: evaluacion.descripcion,
+          nuevoEstadoSolvencia: evaluacion.estadoSolvencia,
+        }),
+      );
+    }
+
+    for (const secuenciaEsperada of mapaPrevias.keys()) {
+      if (!secuenciasRecibidas.has(secuenciaEsperada)) {
+        throw new ReglaNegocioException(
+          `El dictamen debe evaluar todas las observaciones arrastradas de la versión anterior. Falta la secuencia #${secuenciaEsperada}.`,
+          CodigoDeViolacion.DATOS_INSUFICIENTES,
+        );
+      }
+    }
+
+    const snapshotNuevas: ObservacionEntity[] = [];
+    let siguienteSecuencia = maxSecuenciaPrevia;
+
+    for (const nuevaObs of params.nuevasObservaciones ?? []) {
+      siguienteSecuencia += 1;
+      snapshotNuevas.push(
+        ObservacionEntity.crearNueva({
+          id: generarId(),
+          entregaId: entregaActual.getId(),
+          numeroSecuencia: siguienteSecuencia,
+          descripcion: nuevaObs.descripcion,
+          estadoSolvencia: nuevaObs.estadoSolvencia,
+          versionActual: entregaActual.getVersion(),
+        }),
+      );
+    }
+
+    const snapshotFinal = [...snapshotArrastradas, ...snapshotNuevas].sort(
+      (a, b) => a.getNumeroSecuencia() - b.getNumeroSecuencia(),
+    );
+
+    let solventadas = 0;
+    let parcialmenteSolventadas = 0;
+    let noSolventadas = 0;
+
+    for (const obs of snapshotFinal) {
+      if (obs.getEstadoSolvencia() === EstadosSolvencia.SOLVENTADA) {
+        solventadas += 1;
+      } else if (
+        obs.getEstadoSolvencia() === EstadosSolvencia.PARCIALMENTE_SOLVENTADA
+      ) {
+        parcialmenteSolventadas += 1;
+      } else {
+        noSolventadas += 1;
+      }
+    }
+
+    return {
+      entregaActual,
+      snapshotFinal,
+      comentarioNormalizado,
+      resumenObservaciones: {
+        total: snapshotFinal.length,
+        solventadas,
+        parcialmenteSolventadas,
+        noSolventadas,
+      },
+      pendientesTotales: noSolventadas + parcialmenteSolventadas,
+      fechaDictamen: params.fechaDictamen ?? new Date(),
+    };
+  }
+
+  /**
+   * Emite el dictamen de devolución (US_05) generando un snapshot inmutable
+   * en la entrega activa sin modificar versiones previas ni escribir mensaje_observacion.
+   */
+  public dictaminarDevolucion(
+    actorActual: Actor,
+    idUsuarioActual: string,
+    params: DictaminarDevolucionParams,
+  ): DictaminarEntregaResult {
+    const {
+      entregaActual,
+      snapshotFinal,
+      comentarioNormalizado,
+      resumenObservaciones,
+      pendientesTotales,
+      fechaDictamen,
+    } = this.prepararSnapshotDictamen(
+      actorActual,
+      idUsuarioActual,
+      params,
+      'dictaminar devolución de sub-actividad',
+    );
+
+    if (pendientesTotales === 0) {
+      throw new ReglaNegocioException(
+        'Para devolver la subactividad debe existir al menos 1 observación o recomendación en estado NO_SOLVENTADA o PARCIALMENTE_SOLVENTADA.',
+        CodigoDeViolacion.DATOS_INSUFICIENTES,
+      );
+    }
+
+    const estadoAnterior = this.estado;
+
+    entregaActual.marcarDevuelta({
+      dictaminadoPorUsuarioId: idUsuarioActual,
+      comentarioDictamen: comentarioNormalizado,
+      observaciones: snapshotFinal,
+      fechaDictamen,
+    });
+
+    this.estado = EstadosActividades.DEVUELTA;
+
+    return {
+      entrega: entregaActual,
+      observacionesSnapshot: snapshotFinal,
+      estadoAnterior,
+      estadoNuevo: this.estado,
+      autorizadaConPendientes: false,
+      resumenObservaciones,
+    };
+  }
+
+  /**
+   * Emite el dictamen de aprobación/conclusión limpia o con salvedades (US_06)
+   * sin escribir sobre el campo legado mensaje_observacion.
+   */
+  public dictaminarAprobacion(
+    actorActual: Actor,
+    idUsuarioActual: string,
+    params: DictaminarAprobacionParams,
+  ): DictaminarEntregaResult {
+    const {
+      entregaActual,
+      snapshotFinal,
+      comentarioNormalizado,
+      resumenObservaciones,
+      pendientesTotales,
+      fechaDictamen,
+    } = this.prepararSnapshotDictamen(
+      actorActual,
+      idUsuarioActual,
+      params,
+      'dictaminar aprobación de sub-actividad',
+    );
+
+    const autorizadaConPendientes = pendientesTotales > 0;
+
+    if (autorizadaConPendientes) {
+      if (params.forzarAutorizacionConPendientes !== true) {
+        const detalles: DetallesSalvedades = {
+          pendientes_totales: pendientesTotales,
+          no_solventadas: resumenObservaciones.noSolventadas,
+          parcialmente_solventadas:
+            resumenObservaciones.parcialmenteSolventadas,
+        };
+
+        throw new ReglaNegocioException(
+          `Existen ${pendientesTotales} observaciones o recomendaciones sin solventar por completo. Envía forzar_autorizacion_con_pendientes=true y una justificación obligatoria para concluir con salvedades.`,
+          CodigoDeViolacion.CONFIRMACION_SALVEDADES_REQUERIDA,
+          detalles,
+        );
+      }
+
+      if (
+        !comentarioNormalizado ||
+        comentarioNormalizado.length < MIN_JUSTIFICACION_SALVEDADES
+      ) {
+        throw new ReglaNegocioException(
+          `Al autorizar con hallazgos pendientes debes redactar una justificación (comentario_dictamen) de al menos ${MIN_JUSTIFICACION_SALVEDADES} caracteres.`,
+          CodigoDeViolacion.DATOS_INSUFICIENTES,
+        );
+      }
+    }
+
+    const estadoAnterior = this.estado;
+
+    entregaActual.marcarAprobada({
+      dictaminadoPorUsuarioId: idUsuarioActual,
+      comentarioDictamen: comentarioNormalizado,
+      autorizadaConPendientes,
+      observaciones: snapshotFinal,
+      fechaDictamen,
+    });
+
+    this.estado = EstadosActividades.CONCLUIDA;
+
+    return {
+      entrega: entregaActual,
+      observacionesSnapshot: snapshotFinal,
+      estadoAnterior,
+      estadoNuevo: this.estado,
+      autorizadaConPendientes,
+      resumenObservaciones,
+    };
+  }
+
+  /** @deprecated Usar dictaminarDevolucion() con EntregaSubActividadEntity y ObservacionEntity. */
   public devolver(actorActual: Actor, retroalimentacion: string | null): void {
     this.validarEstadoInicial([EstadosActividades.EN_REVISION]);
 
@@ -493,9 +824,9 @@ export class SubactividadEntity {
     }
 
     this.estado = EstadosActividades.DEVUELTA;
-    this.mensajeResolucion = retroalimentacion;
   }
 
+  /** @deprecated Usar dictaminarAprobacion() con EntregaSubActividadEntity y ObservacionEntity. */
   public concluir(actorActual: Actor): void {
     this.validarEstadoInicial([EstadosActividades.EN_REVISION]);
 

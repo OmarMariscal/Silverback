@@ -57,9 +57,13 @@ export class DashboardController {
   // Protegemos para que solo la jefa (o quien tú decidas) vea el rezago global
   @RequirePermissions(Permisos.VER_DASHBOARD_JEFATURA)
   @Get('rezago')
-  public async getCentrosConRezago(): Promise<RezagoDataDto> {
-    // Como no filtramos por usuario para esta vista global, 
-    // no extraemos la sesión ni armamos el objeto Query. Solo llamamos al servicio.
-    return await this.dashboardService.getCentrosConRezago();
+  public async getCentrosConRezago(
+    @UsuarioActual() usuarioActual: SesionUsuario,
+  ): Promise<RezagoDataDto> {
+    const query = {
+      usuarioActualId: usuarioActual.usuario_id,
+    };
+
+    return await this.dashboardService.getCentrosConRezago(query);
   }
 }
