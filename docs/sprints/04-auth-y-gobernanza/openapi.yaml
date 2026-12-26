@@ -1,0 +1,1804 @@
+openapi: 3.0.3
+info:
+  title: Silverback (SIMA) — Contrato Delta Sprint 04 (Auth y Gobernanza)
+  version: 1.0.0
+  description: |
+    Contrato Contract-First del Sprint 04 (`04-auth-y-gobernanza`):
+    - Autenticación con cookies `HttpOnly` (`sb_access_token` + `sb_refresh_token` con rotación y detección de reuso).
+    - Recuperación de contraseña autoservicio y asistida por Jefatura.
+    - Registro privado exclusivamente por invitación.
+    - Gestión de personal, rotación bienal (`A ↔ B`), bajas lógicas y reactivación (Rol `JEFA`).
+    - Gestión base de Centros Universitarios y Jefaturas (Rol `CONTRALOR_GENERAL`).
+
+    **Convenciones de seguridad:**
+    - Las mutaciones autenticadas por cookie desde navegador envían el header `X-Requested-With: Silverback`.
+    - Todas las fechas se transportan en ISO 8601 UTC (`Timestamptz`); Frontend formatea en `DD/MM/AAAA` (`America/Mexico_City`).
+    - Todos los identificadores de persona en rutas y payloads corresponden a `Usuario.id` (UUID v4).
+
+servers:
+  - url: http://localhost:3000
+    description: Backend NestJS local (Docker)
+  - url: http://localhost:4010
+    description: Stoplight Prism Mock Server (Contract-First)
+
+tags:
+  - name: Autenticación
+    description: Inicio de sesión, cookies HttpOnly, refresco, cierre de sesión, cambio/recuperación de contraseña y aceptación de invitaciones.
+  - name: Gestión de Personal
+    description: Administración de centros, titulares, auditores, invitaciones, traslados, intercambio bienal y bajas (Rol JEFA / CONTRALOR_GENERAL).
+  - name: Centros (Gobernanza)
+    description: Administración global de Centros Universitarios y asignación de Jefaturas (Rol CONTRALOR_GENERAL).
+
+paths:
+  /api/v1/auth/login:
+    post:
+      tags: [Autenticación]
+      summary: Iniciar sesión con credenciales institucionales
+      description: |
+        Valida correo (normalizado a minúsculas) y contraseña `bcrypt`. Emite cookies `HttpOnly`
+        `sb_access_token` (15m) y `sb_refresh_token` (7d o 30d si `recordar_dispositivo = true`).
+        Nunca devuelve tokens en el cuerpo JSON. Protegido por rate limiting y bloqueo tras 5 fallos.
+      operationId: authLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthLoginRequestDto'
+      responses:
+        '200':
+          description: Inicio de sesión exitoso. Establece cookies `sb_access_token` y `sb_refresh_token`.
+          headers:
+            Set-Cookie:
+              description: Cookies `HttpOnly`, `SameSite=Lax` (`Secure` en producción).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponseDto'
+              examples:
+                jefa_activa:
+                  $ref: '#/components/examples/SesionJefa'
+                contralor_cucei:
+                  $ref: '#/components/examples/SesionContralorCucei'
+                contralor_sin_centro:
+                  $ref: '#/components/examples/SesionContralorSinCentro'
+                contralor_general:
+                  $ref: '#/components/examples/SesionContralorGeneral'
+        '401':
+          description: Credenciales inválidas o cuenta inhabilitada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpErrorDto'
+              examples:
+                credenciales_invalidas:
+                  value:
+                    statusCode: 401
+                    error: Unauthorized
+                    message: Correo o contraseña incorrectos.
+                    violationCode: CREDENCIALES_INVALIDAS
+                cuenta_inactiva:
+                  value:
+                    statusCode: 401
+                    error: Unauthorized
+                    message: Tu cuenta se encuentra inhabilitada. Contacta a la Jefatura de Auditoría.
+                    violationCode: CUENTA_INACTIVA
+        '429':
+          description: Cuenta bloqueada temporalmente por intentos fallidos o exceso de peticiones.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpErrorDto'
+              examples:
+                cuenta_bloqueada:
+                  value:
+                    statusCode: 429
+                    error: Too Many Requests
+                    message: Se excedió el número de intentos fallidos. Intenta nuevamente en 15 minutos.
+                    violationCode: CUENTA_BLOQUEADA_TEMPORALMENTE
+                    detalles:
+                      bloqueado_hasta: '2026-12-23T19:00:00.000Z'
+                      minutos_restantes: 15
+
+  /api/v1/auth/me:
+    get:
+      tags: [Autenticación]
+      summary: Obtener la sesión vigente del usuario autenticado
+      description: |
+        Única fuente de verdad de sesión para el Frontend. Consulta en vivo `estado`, `token_version`
+        y el `centro` vigente del usuario en PostgreSQL.
+      operationId: authMe
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Sesión válida e hidratada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponseDto'
+              examples:
+                jefa_activa:
+                  $ref: '#/components/examples/SesionJefa'
+                contralor_cucei:
+                  $ref: '#/components/examples/SesionContralorCucei'
+                contralor_sin_centro:
+                  $ref: '#/components/examples/SesionContralorSinCentro'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [Autenticación]
+      summary: Renovar Access Token mediante rotación de Refresh Token
+      description: |
+        Lee la cookie `sb_refresh_token`, verifica que no esté expirada ni revocada, emite un par nuevo
+        de cookies y marca la sesión anterior como reemplazada. Si recibe un token ya reemplazado (reuso),
+        revoca toda la `familia_id`, limpia cookies y responde `401 SESION_REVOCADA`.
+      operationId: authRefresh
+      security:
+        - refreshCookieAuth: []
+      responses:
+        '200':
+          description: Sesión renovada con rotación exitosa.
+          headers:
+            Set-Cookie:
+              description: Nuevas cookies `sb_access_token` y `sb_refresh_token`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponseDto'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Autenticación]
+      summary: Cerrar sesión del dispositivo actual
+      description: Revoca únicamente la `SesionUsuario` asociada a la cookie actual y limpia ambas cookies `HttpOnly`.
+      operationId: authLogout
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Sesión cerrada correctamente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MensajeOperacionResponseDto'
+              example:
+                mensaje: Sesión cerrada correctamente.
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/auth/logout-all:
+    post:
+      tags: [Autenticación]
+      summary: Cerrar todas las sesiones activas en todos los dispositivos
+      description: Incrementa `Usuario.token_version`, revoca todas las `SesionUsuario` activas del usuario y limpia cookies.
+      operationId: authLogoutAll
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Todas las sesiones fueron revocadas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MensajeOperacionResponseDto'
+              example:
+                mensaje: Todas tus sesiones activas han sido cerradas.
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/auth/cambiar-password:
+    post:
+      tags: [Autenticación]
+      summary: Cambiar contraseña estando autenticado
+      description: |
+        Verifica `password_actual`, valida política de seguridad y que `nueva_password` sea distinta a la actual,
+        actualiza hash `bcrypt`, incrementa `token_version`, revoca sesiones de otros dispositivos y emite cookies
+        nuevas para conservar activa la sesión actual. Disponible incluso para usuarios sin centro asignado.
+      operationId: authCambiarPassword
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CambiarPasswordRequestDto'
+      responses:
+        '200':
+          description: Contraseña actualizada y otras sesiones revocadas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MensajeOperacionResponseDto'
+              example:
+                mensaje: Contraseña actualizada correctamente. Tus sesiones en otros dispositivos fueron cerradas.
+        '400':
+          description: Política de contraseña incumplida o contraseña igual a la actual.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpErrorDto'
+              example:
+                statusCode: 400
+                message: La nueva contraseña debe ser distinta a la actual y cumplir con la política de seguridad.
+                violationCode: PASSWORD_DEBIL
+        '401':
+          description: Contraseña actual incorrecta o sesión inválida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpErrorDto'
+              example:
+                statusCode: 401
+                error: Unauthorized
+                message: La contraseña actual es incorrecta.
+                violationCode: CREDENCIALES_INVALIDAS
+
+  /api/v1/auth/recuperar-password:
+    post:
+      tags: [Autenticación]
+      summary: Solicitar enlace temporal de recuperación de contraseña (autoservicio)
+      description: |
+        Responde siempre `200 OK` con mensaje genérico (anti-enumeración). Solo si el correo pertenece a un
+        usuario `ACTIVO` genera un `TokenRecuperacion` (30 min, hash SHA-256) y envía correo vía SMTP/Mailpit.
+      operationId: authSolicitarRecuperacion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecuperarPasswordRequestDto'
+      responses:
+        '200':
+          description: Solicitud procesada sin revelar existencia o estado de la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MensajeOperacionResponseDto'
+              example:
+                mensaje: Si el correo ingresado corresponde a una cuenta activa, recibirás un enlace temporal para restablecer tu contraseña.
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/auth/restablecer-password/validar:
+    post:
+      tags: [Autenticación]
+      summary: Pre-validar vigencia de un token de recuperación sin consumirlo
+      description: "Recibe el token en cuerpo JSON (nunca en URL) y responde `{ valido: true }` sin exponer PII."
+      operationId: authValidarTokenRecuperacion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidarTokenRequestDto'
+      responses:
+        '200':
+          description: Token vigente y listo para usarse.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidarTokenRecuperacionResponseDto'
+        '401':
+          $ref: '#/components/responses/TokenInvalidoError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/auth/restablecer-password:
+    post:
+      tags: [Autenticación]
+      summary: Definir nueva contraseña mediante token de recuperación
+      description: |
+        Consume el token de un solo uso, actualiza `password_encriptada`, reinicia `intentos_fallidos` y
+        `bloqueado_hasta`, incrementa `token_version` y revoca todas las sesiones activas del usuario.
+      operationId: authRestablecerPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestablecerPasswordRequestDto'
+      responses:
+        '200':
+          description: Contraseña restablecida con éxito.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MensajeOperacionResponseDto'
+              example:
+                mensaje: Tu contraseña ha sido actualizada correctamente. Ya puedes iniciar sesión.
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/TokenInvalidoError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/auth/invitaciones/validar:
+    post:
+      tags: [Autenticación]
+      summary: Pre-validar token de invitación y obtener datos de solo lectura
+      description: |
+        Verifica vigencia y estado `PENDIENTE` del token (enviado en cuerpo JSON). Si el rol invitado es
+        `CONTRALOR` con `centro_id` asignado, re-valida que el centro siga libre (responde `409` si ya fue ocupado).
+      operationId: authValidarInvitacion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidarTokenRequestDto'
+      responses:
+        '200':
+          description: Invitación válida con metadatos de solo lectura.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidarInvitacionResponseDto'
+              examples:
+                contralor_con_centro:
+                  value:
+                    nombre_completo: Mtra. Laura Méndez Ruiz
+                    correo: laura.mendez@academicos.udg.mx
+                    rol: CONTRALOR
+                    centro:
+                      id: 33333333-3333-4333-8333-333333333333
+                      clave: CUCEA
+                      nombre: Centro Universitario de Ciencias Económico Administrativas
+                    expira_en: '2026-12-26T18:00:00.000Z'
+                auditor_sin_centro:
+                  value:
+                    nombre_completo: Lic. Diego Morales Soto
+                    correo: diego.morales@academicos.udg.mx
+                    rol: AUDITOR
+                    centro: null
+                    expira_en: '2026-12-26T18:00:00.000Z'
+                jefa_nueva:
+                  value:
+                    nombre_completo: Mtra. Elena Vázquez Morales
+                    correo: elena.vazquez@academicos.udg.mx
+                    rol: JEFA
+                    centro: null
+                    expira_en: '2026-12-26T18:00:00.000Z'
+        '401':
+          $ref: '#/components/responses/TokenInvalidoError'
+        '409':
+          $ref: '#/components/responses/CentroOcupadoError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/auth/invitaciones/aceptar:
+    post:
+      tags: [Autenticación]
+      summary: Aceptar invitación, crear contraseña y abrir sesión automáticamente
+      description: |
+        En una transacción atómica (`UnitOfWork`) re-valida la disponibilidad del centro (si aplica),
+        crea `Usuario` + perfil (`Contralor`/`Auditor`/`Jefa`) + registro inicial en `HistorialAsignacionCentro`,
+        marca la invitación como `ACEPTADA`, abre una `SesionUsuario` (TTL base 7 días) y establece las cookies `HttpOnly`.
+      operationId: authAceptarInvitacion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AceptarInvitacionRequestDto'
+      responses:
+        '201':
+          description: Cuenta activada y sesión iniciada automáticamente.
+          headers:
+            Set-Cookie:
+              description: Cookies `sb_access_token` y `sb_refresh_token` de la nueva sesión.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponseDto'
+              examples:
+                activado_con_centro:
+                  $ref: '#/components/examples/SesionContralorCucei'
+                activado_sin_centro:
+                  $ref: '#/components/examples/SesionContralorSinCentro'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/TokenInvalidoError'
+        '409':
+          $ref: '#/components/responses/CentroOcupadoError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+
+  /api/v1/personal/resumen:
+    get:
+      tags: [Gestión de Personal]
+      summary: Obtener panel integral de centros, titulares, auditores, usuarios sin centro e inhabilitados
+      description: |
+        Alimenta la pantalla `/jefa/usuarios` (Pestañas 1 y 3) con estricto aislamiento Multi-Jefa.
+        Incluye el flag `permite_intercambio` (`true` cuando hay >= 2 centros con Contralor Titular activo).
+      operationId: personalGetResumen
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Resumen operativo de personal y planteles bajo la jurisdicción de la Jefa.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalResumenResponseDto'
+              examples:
+                resumen_completo:
+                  $ref: '#/components/examples/PersonalResumenCompleto'
+                resumen_vacio:
+                  $ref: '#/components/examples/PersonalResumenVacio'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/v1/personal/invitaciones:
+    get:
+      tags: [Gestión de Personal]
+      summary: Listar invitaciones de la jurisdicción actual
+      description: Devuelve por defecto las invitaciones en estado `PENDIENTE` (filtrable por `estado`).
+      operationId: personalListarInvitaciones
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: estado
+          in: query
+          required: false
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/EstadoInvitacion'
+            default: PENDIENTE
+      responses:
+        '200':
+          description: Listado de invitaciones recuperado con éxito.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitacionesListResponseDto'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+    post:
+      tags: [Gestión de Personal]
+      summary: Emitir nueva invitación privada de registro
+      description: |
+        `JEFA` puede invitar `CONTRALOR` o `AUDITOR` a centros de su jurisdicción (o `centro_id = null`).
+        `CONTRALOR_GENERAL` puede invitar adicionalmente `JEFA` (`centro_id` debe ser `null`).
+        Valida dominio permitido (`ALLOWED_EMAIL_DOMAINS` si aplica) y unicidad de titular activo por plantel.
+      operationId: personalCrearInvitacion
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearInvitacionRequestDto'
+      responses:
+        '201':
+          description: Invitación creada y correo enviado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitacionItemDto'
+        '400':
+          description: Dominio no permitido o combinación inválida de rol y centro.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpErrorDto'
+              examples:
+                dominio_no_permitido:
+                  value:
+                    statusCode: 400
+                    message: "El dominio del correo no está autorizado. Dominios permitidos: academicos.udg.mx."
+                    violationCode: DOMINIO_CORREO_NO_PERMITIDO
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: Conflicto con usuario existente, invitación pendiente o centro ocupado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpErrorDto'
+              examples:
+                usuario_inactivo:
+                  value:
+                    statusCode: 409
+                    error: Conflict
+                    message: Ya existe una cuenta inhabilitada con este correo. Usa la opción Reactivar para conservar su historial.
+                    violationCode: USUARIO_EXISTENTE_INACTIVO
+                    detalles:
+                      usuario_id: 44444444-4444-4444-8444-444444444444
+                      nombre_completo: Lic. Patricia Herrera Ríos
+                      rol: CONTRALOR
+                      fecha_baja: '2026-11-10T18:00:00.000Z'
+                      motivo_baja: Cambio de adscripción fuera de la red de contralorías.
+                invitacion_pendiente:
+                  value:
+                    statusCode: 409
+                    error: Conflict
+                    message: Ya existe una invitación pendiente para este correo. Puedes reenviarla o revocarla.
+                    violationCode: INVITACION_PENDIENTE_EXISTENTE
+                correo_registrado:
+                  value:
+                    statusCode: 409
+                    error: Conflict
+                    message: El correo ya pertenece a un usuario activo en SIMA.
+                    violationCode: CORREO_YA_REGISTRADO
+                centro_ocupado:
+                  value:
+                    statusCode: 409
+                    error: Conflict
+                    message: El centro CUCEI ya cuenta con un Contralor Titular activo.
+                    violationCode: CENTRO_CON_CONTRALOR_ACTIVO
+                    detalles:
+                      centro_id: 11111111-aaaa-4111-8111-111111111111
+                      centro_clave: CUCEI
+                      contralor_actual_nombre: Mtro. Braulio Vicente Rodríguez
+
+  /api/v1/personal/invitaciones/{invitacionId}/reenviar:
+    post:
+      tags: [Gestión de Personal]
+      summary: Reenviar invitación pendiente rotando su token y reiniciando vigencia (72h)
+      operationId: personalReenviarInvitacion
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/InvitacionIdParam'
+      responses:
+        '200':
+          description: Token rotado y correo reenviado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitacionItemDto'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/personal/invitaciones/{invitacionId}/revocar:
+    post:
+      tags: [Gestión de Personal]
+      summary: Revocar invitación pendiente
+      operationId: personalRevocarInvitacion
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/InvitacionIdParam'
+      responses:
+        '200':
+          description: Invitación revocada de forma definitiva.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MensajeOperacionResponseDto'
+              example:
+                mensaje: La invitación ha sido revocada y su enlace quedó invalidado.
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/personal/usuarios/{usuarioId}/centro:
+    patch:
+      tags: [Gestión de Personal]
+      summary: Asignar, trasladar o desasignar el Centro Universitario de un Contralor o Auditor
+      description: |
+        Actualiza el `centro_id` vigente (`null` para dejar sin centro), cierra el registro abierto en
+        `HistorialAsignacionCentro`, abre uno nuevo si aplica, incrementa `token_version` para efecto
+        inmediato y, si es `AUDITOR`, lo desvincula de `ActividadAuditor` en POAs en `BORRADOR` o `DEVUELTA`.
+      operationId: personalCambiarCentroUsuario
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UsuarioIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CambiarCentroUsuarioRequestDto'
+      responses:
+        '200':
+          description: Adscripción actualizada con efecto inmediato.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CambioCentroResponseDto'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/CentroOcupadoError'
+
+  /api/v1/personal/contralores/intercambiar:
+    post:
+      tags: [Gestión de Personal]
+      summary: Intercambio bienal atómico entre dos Contralores Titulares activos (A ↔ B)
+      description: |
+        Requiere que ambos contralores estén `ACTIVO`, tengan centros distintos asignados y ambos centros
+        pertenezcan a la jurisdicción de la Jefa actual. Ejecuta intercambio en 3 pasos dentro de `UnitOfWork`
+        sin violar `UNIQUE(centro_id)`, actualiza ambos historiales e incrementa `token_version` de ambos.
+      operationId: personalIntercambiarContralores
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntercambiarContraloresRequestDto'
+      responses:
+        '200':
+          description: Intercambio A ↔ B ejecutado atómicamente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntercambiarContraloresResponseDto'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/personal/usuarios/{usuarioId}/inhabilitar:
+    post:
+      tags: [Gestión de Personal]
+      summary: Inhabilitar cuenta (baja lógica auditable) preservando todo el historial
+      description: |
+        Cambia `estado` a `INACTIVO`, guarda `motivo_baja` (>= 10 chars), `fecha_baja` y `dado_de_baja_por_id`,
+        libera `centro_id = null`, cierra `HistorialAsignacionCentro`, incrementa `token_version` y revoca
+        todas las `SesionUsuario` activas.
+      operationId: personalInhabilitarUsuario
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UsuarioIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InhabilitarUsuarioRequestDto'
+      responses:
+        '200':
+          description: Usuario inhabilitado y sesiones revocadas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstadoUsuarioResponseDto'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/personal/usuarios/{usuarioId}/reactivar:
+    post:
+      tags: [Gestión de Personal]
+      summary: Reactivar cuenta inhabilitada conservando su historial
+      description: Cambia `estado` a `ACTIVO`, limpia `bloqueado_hasta`/`intentos_fallidos` y asigna `centro_id` opcional (o `null`).
+      operationId: personalReactivarUsuario
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UsuarioIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReactivarUsuarioRequestDto'
+      responses:
+        '200':
+          description: Cuenta reactivada con éxito.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstadoUsuarioResponseDto'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/CentroOcupadoError'
+
+  /api/v1/personal/usuarios/{usuarioId}/enviar-recuperacion:
+    post:
+      tags: [Gestión de Personal]
+      summary: Enviar enlace de recuperación de contraseña asistido por Jefatura
+      description: Invalida tokens previos del usuario activo y envía un nuevo enlace temporal de 30 minutos registrando `solicitado_por_usuario_id`.
+      operationId: personalEnviarRecuperacion
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UsuarioIdParam'
+      responses:
+        '200':
+          description: Enlace de recuperación enviado al correo del usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MensajeOperacionResponseDto'
+              example:
+                mensaje: Se envió un enlace temporal de recuperación de contraseña al correo del usuario.
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/personal/usuarios/{usuarioId}/historial-centros:
+    get:
+      tags: [Gestión de Personal]
+      summary: Consultar historial inmutable de adscripciones a centros de un usuario (carga lazy)
+      operationId: personalGetHistorialCentros
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UsuarioIdParam'
+      responses:
+        '200':
+          description: Línea de tiempo de entradas y salidas por Centro Universitario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistorialCentrosResponseDto'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+  /api/v1/centros:
+    get:
+      tags: [Centros (Gobernanza)]
+      summary: Listar todos los Centros Universitarios con su Jefatura y titular (Rol CONTRALOR_GENERAL)
+      operationId: centrosListarGlobal
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Directorio completo de Centros Universitarios.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CentrosGestionListResponseDto'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+    post:
+      tags: [Centros (Gobernanza)]
+      summary: Registrar un nuevo Centro Universitario (Rol CONTRALOR_GENERAL)
+      operationId: centrosCrear
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearCentroRequestDto'
+      responses:
+        '201':
+          description: Centro Universitario creado correctamente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CentroGestionItemDto'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          $ref: '#/components/responses/EntidadRepetidaError'
+
+  /api/v1/centros/{centroId}:
+    patch:
+      tags: [Centros (Gobernanza)]
+      summary: Editar datos base o vigencia de un Centro Universitario (Rol CONTRALOR_GENERAL)
+      operationId: centrosActualizar
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CentroIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActualizarCentroRequestDto'
+      responses:
+        '200':
+          description: Centro Universitario actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CentroGestionItemDto'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/EntidadRepetidaError'
+
+  /api/v1/centros/{centroId}/jefa:
+    patch:
+      tags: [Centros (Gobernanza)]
+      summary: Asignar o retirar la Jefa Titular responsable de un Centro Universitario (Rol CONTRALOR_GENERAL)
+      operationId: centrosAsignarJefa
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CentroIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AsignarJefaCentroRequestDto'
+      responses:
+        '200':
+          description: Jurisdicción del centro actualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CentroGestionItemDto'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sb_access_token
+      description: Cookie HttpOnly con JWT de acceso (TTL 15 min).
+    refreshCookieAuth:
+      type: apiKey
+      in: cookie
+      name: sb_refresh_token
+      description: Cookie HttpOnly con Refresh Token opaco rotativo (Path=/api/v1/auth).
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Respaldo opcional para clientes no navegador (Swagger/pruebas técnicas).
+
+  parameters:
+    UsuarioIdParam:
+      name: usuarioId
+      in: path
+      required: true
+      description: Identificador único (`Usuario.id`, UUID v4) del usuario objetivo.
+      schema:
+        type: string
+        format: uuid
+    InvitacionIdParam:
+      name: invitacionId
+      in: path
+      required: true
+      description: Identificador único (`InvitacionUsuario.id`, UUID v4).
+      schema:
+        type: string
+        format: uuid
+    CentroIdParam:
+      name: centroId
+      in: path
+      required: true
+      description: Identificador único (`CentroUniversitario.id`, UUID v4).
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequestError:
+      description: Error de validación de payload o regla de negocio.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/HttpErrorDto'
+    UnauthorizedError:
+      description: Sesión ausente, expirada, revocada o cuenta inactiva.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/HttpErrorDto'
+          example:
+            statusCode: 401
+            error: Unauthorized
+            message: Tu sesión ha expirado o fue revocada. Inicia sesión nuevamente.
+            violationCode: SESION_REVOCADA
+    TokenInvalidoError:
+      description: Token de invitación o recuperación inexistente, expirado, revocado o ya utilizado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/HttpErrorDto'
+          example:
+            statusCode: 401
+            error: Unauthorized
+            message: El enlace es inválido, ha expirado o ya fue utilizado.
+            violationCode: TOKEN_INVALIDO_O_EXPIRADO
+    ForbiddenError:
+      description: Permisos insuficientes, violación de jurisdicción Multi-Jefa (IDOR) o usuario sin centro asignado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/HttpErrorDto'
+          examples:
+            acceso_denegado:
+              value:
+                statusCode: 403
+                error: Forbidden
+                message: No tienes jurisdicción sobre el centro o usuario solicitado.
+                violationCode: ACCESO_DENEGADO
+            sin_centro:
+              value:
+                statusCode: 403
+                error: Forbidden
+                message: Tu cuenta no tiene un Centro Universitario asignado actualmente.
+                violationCode: SIN_CENTRO_ASIGNADO
+    NotFoundError:
+      description: Recurso solicitado no encontrado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/HttpErrorDto'
+    CentroOcupadoError:
+      description: El centro universitario destino ya tiene un Contralor Titular activo.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/HttpErrorDto'
+          example:
+            statusCode: 409
+            error: Conflict
+            message: El centro CUCEA ya cuenta con un Contralor Titular activo.
+            violationCode: CENTRO_CON_CONTRALOR_ACTIVO
+            detalles:
+              centro_id: 33333333-3333-4333-8333-333333333333
+              centro_clave: CUCEA
+              contralor_actual_nombre: Mtro. Sergio Delgado Navarro
+    EntidadRepetidaError:
+      description: Clave o nombre de Centro Universitario ya registrados.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/HttpErrorDto'
+          example:
+            statusCode: 409
+            error: Conflict
+            message: Ya existe un Centro Universitario registrado con esa clave o nombre.
+            violationCode: ENTIDAD_REPETIDA
+    TooManyRequestsError:
+      description: Límite de solicitudes excedido (rate limit).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/HttpErrorDto'
+          example:
+            statusCode: 429
+            error: Too Many Requests
+            message: Demasiadas solicitudes. Espera unos minutos antes de reintentar.
+            violationCode: CUENTA_BLOQUEADA_TEMPORALMENTE
+
+  examples:
+    SesionJefa:
+      value:
+        usuario:
+          id: 11111111-1111-4111-8111-111111111111
+          nombre_completo: Mtra. Elena Vázquez Morales
+          correo: elena.vazquez@academicos.udg.mx
+          rol: JEFA
+          estado: ACTIVO
+          perfil_id: 11111111-aaaa-4111-8111-111111111111
+          centro: null
+          permisos:
+            - LEER_POA
+            - GESTIONAR_SUPERVISION_POA
+            - VER_DASHBOARD_JEFATURA
+            - GESTIONAR_SUPERVISION_SUBACTIVIDADES
+            - GESTIONAR_PERSONAL_JURISDICCION
+    SesionContralorCucei:
+      value:
+        usuario:
+          id: a8f99f0d-c949-4feb-b849-44a5305e2f45
+          nombre_completo: Mtro. Braulio Vicente Rodríguez
+          correo: braulio.vicente@academicos.udg.mx
+          rol: CONTRALOR
+          estado: ACTIVO
+          perfil_id: a8f99f0d-aaaa-4feb-b849-44a5305e2f45
+          centro:
+            id: 11111111-aaaa-4111-8111-111111111111
+            clave: CUCEI
+            nombre: Centro Universitario de Ciencias Exactas e Ingenierías
+          permisos:
+            - LEER_POA
+            - GESTIONAR_CONTENIDO_POA
+            - GESTIONAR_TRABAJO_POA
+            - VER_DASHBOARD_CONTRALOR
+            - GESTIONAR_TRABAJO_SUBACTIVIDADES
+    SesionContralorSinCentro:
+      value:
+        usuario:
+          id: 55555555-5555-4555-8555-555555555555
+          nombre_completo: Mtro. Sergio Delgado Navarro
+          correo: sergio.delgado@academicos.udg.mx
+          rol: CONTRALOR
+          estado: ACTIVO
+          perfil_id: 55555555-aaaa-4555-8555-555555555555
+          centro: null
+          permisos:
+            - LEER_POA
+            - GESTIONAR_CONTENIDO_POA
+            - GESTIONAR_TRABAJO_POA
+            - VER_DASHBOARD_CONTRALOR
+            - GESTIONAR_TRABAJO_SUBACTIVIDADES
+    SesionContralorGeneral:
+      value:
+        usuario:
+          id: 00000000-0000-4000-8000-000000000000
+          nombre_completo: Titular de la Contraloría General
+          correo: contraloria.general@academicos.udg.mx
+          rol: CONTRALOR_GENERAL
+          estado: ACTIVO
+          perfil_id: null
+          centro: null
+          permisos:
+            - LEER_POA
+            - GESTIONAR_PERSONAL_JURISDICCION
+            - GESTIONAR_CENTROS_UNIVERSITARIOS
+            - GESTIONAR_JEFATURAS
+    PersonalResumenCompleto:
+      value:
+        kpis:
+          total_centros: 3
+          centros_con_titular: 2
+          centros_vacantes: 1
+          invitaciones_pendientes: 2
+          usuarios_sin_centro: 1
+          usuarios_inhabilitados: 1
+          permite_intercambio: true
+        centros:
+          - id: 11111111-aaaa-4111-8111-111111111111
+            clave: CUCEI
+            nombre: Centro Universitario de Ciencias Exactas e Ingenierías
+            contralor_actual:
+              usuario_id: a8f99f0d-c949-4feb-b849-44a5305e2f45
+              nombre_completo: Mtro. Braulio Vicente Rodríguez
+              correo: braulio.vicente@academicos.udg.mx
+              fecha_asignacion: '2026-01-15T16:00:00.000Z'
+            auditores:
+              - usuario_id: 22222222-2222-4222-8222-222222222222
+                nombre_completo: Lic. Auditor Auxiliar Gómez
+                correo: auditor.auxiliar@academicos.udg.mx
+                fecha_asignacion: '2026-01-20T16:00:00.000Z'
+          - id: 22222222-aaaa-4222-8222-222222222222
+            clave: CUVALLES
+            nombre: Centro Universitario de los Valles
+            contralor_actual:
+              usuario_id: 66666666-6666-4666-8666-666666666666
+              nombre_completo: Lic. Roberto Corona Gómez
+              correo: roberto.corona@academicos.udg.mx
+              fecha_asignacion: '2026-03-02T16:00:00.000Z'
+            auditores: []
+          - id: 33333333-3333-4333-8333-333333333333
+            clave: CUCEA
+            nombre: Centro Universitario de Ciencias Económico Administrativas
+            contralor_actual: null
+            auditores:
+              - usuario_id: 77777777-7777-4777-8777-777777777777
+                nombre_completo: Lic. Mariana Ríos Salgado
+                correo: mariana.rios@academicos.udg.mx
+                fecha_asignacion: '2025-02-01T16:00:00.000Z'
+        usuarios_sin_centro:
+          - usuario_id: 55555555-5555-4555-8555-555555555555
+            nombre_completo: Mtro. Sergio Delgado Navarro
+            correo: sergio.delgado@academicos.udg.mx
+            rol: CONTRALOR
+            ultimo_centro_clave: CUCEA
+            fecha_salida: '2026-12-18T18:00:00.000Z'
+        usuarios_inhabilitados:
+          - usuario_id: 44444444-4444-4444-8444-444444444444
+            nombre_completo: Lic. Patricia Herrera Ríos
+            correo: patricia.herrera@academicos.udg.mx
+            rol: CONTRALOR
+            fecha_baja: '2026-11-10T18:00:00.000Z'
+            motivo_baja: Cambio de adscripción fuera de la red de contralorías.
+    PersonalResumenVacio:
+      value:
+        kpis:
+          total_centros: 0
+          centros_con_titular: 0
+          centros_vacantes: 0
+          invitaciones_pendientes: 0
+          usuarios_sin_centro: 0
+          usuarios_inhabilitados: 0
+          permite_intercambio: false
+        centros: []
+        usuarios_sin_centro: []
+        usuarios_inhabilitados: []
+
+  schemas:
+    # --- Enums Compartidos ---
+    RolUsuario:
+      type: string
+      enum: [CONTRALOR_GENERAL, JEFA, CONTRALOR, AUDITOR]
+
+    RolInvitable:
+      type: string
+      enum: [JEFA, CONTRALOR, AUDITOR]
+
+    EstadoUsuario:
+      type: string
+      enum: [ACTIVO, INACTIVO]
+
+    EstadoInvitacion:
+      type: string
+      enum: [PENDIENTE, ACEPTADA, REVOCADA, EXPIRADA]
+
+    # --- DTOs Compartidos ---
+    HttpErrorDto:
+      type: object
+      required: [statusCode, message]
+      properties:
+        statusCode:
+          type: integer
+        message:
+          type: string
+        error:
+          type: string
+          nullable: true
+        violationCode:
+          type: string
+        detalles:
+          type: object
+          nullable: true
+          additionalProperties: true
+
+    MensajeOperacionResponseDto:
+      type: object
+      required: [mensaje]
+      properties:
+        mensaje:
+          type: string
+
+    CentroResumenDto:
+      type: object
+      required: [id, clave, nombre]
+      properties:
+        id:
+          type: string
+          format: uuid
+        clave:
+          type: string
+          example: CUCEI
+        nombre:
+          type: string
+          example: Centro Universitario de Ciencias Exactas e Ingenierías
+
+    UsuarioResumenDto:
+      type: object
+      required: [id, nombre_completo]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre_completo:
+          type: string
+          example: Mtro. Braulio Vicente Rodríguez
+
+    # --- Auth DTOs ---
+    AuthLoginRequestDto:
+      type: object
+      required: [correo, password]
+      properties:
+        correo:
+          type: string
+          format: email
+          example: braulio.vicente@academicos.udg.mx
+        password:
+          type: string
+          minLength: 1
+          example: Contralor2026!
+        recordar_dispositivo:
+          type: boolean
+          default: false
+
+    UsuarioSesionDto:
+      type: object
+      required: [id, nombre_completo, correo, rol, estado, perfil_id, centro, permisos]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre_completo:
+          type: string
+        correo:
+          type: string
+          format: email
+        rol:
+          $ref: '#/components/schemas/RolUsuario'
+        estado:
+          $ref: '#/components/schemas/EstadoUsuario'
+        perfil_id:
+          type: string
+          format: uuid
+          nullable: true
+        centro:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/CentroResumenDto'
+        permisos:
+          type: array
+          items:
+            type: string
+
+    AuthSessionResponseDto:
+      type: object
+      required: [usuario]
+      properties:
+        usuario:
+          $ref: '#/components/schemas/UsuarioSesionDto'
+
+    CambiarPasswordRequestDto:
+      type: object
+      required: [password_actual, nueva_password]
+      properties:
+        password_actual:
+          type: string
+          minLength: 1
+        nueva_password:
+          type: string
+          minLength: 10
+          maxLength: 128
+
+    RecuperarPasswordRequestDto:
+      type: object
+      required: [correo]
+      properties:
+        correo:
+          type: string
+          format: email
+
+    ValidarTokenRequestDto:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 32
+          maxLength: 256
+
+    ValidarTokenRecuperacionResponseDto:
+      type: object
+      required: [valido]
+      properties:
+        valido:
+          type: boolean
+          example: true
+
+    RestablecerPasswordRequestDto:
+      type: object
+      required: [token, nueva_password]
+      properties:
+        token:
+          type: string
+          minLength: 32
+          maxLength: 256
+        nueva_password:
+          type: string
+          minLength: 10
+          maxLength: 128
+
+    ValidarInvitacionResponseDto:
+      type: object
+      required: [nombre_completo, correo, rol, centro, expira_en]
+      properties:
+        nombre_completo:
+          type: string
+        correo:
+          type: string
+          format: email
+        rol:
+          $ref: '#/components/schemas/RolInvitable'
+        centro:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/CentroResumenDto'
+        expira_en:
+          type: string
+          format: date-time
+
+    AceptarInvitacionRequestDto:
+      type: object
+      required: [token, password]
+      properties:
+        token:
+          type: string
+          minLength: 32
+          maxLength: 256
+        password:
+          type: string
+          minLength: 10
+          maxLength: 128
+
+    # --- Gestión de Personal DTOs ---
+    PersonalKpisDto:
+      type: object
+      required:
+        - total_centros
+        - centros_con_titular
+        - centros_vacantes
+        - invitaciones_pendientes
+        - usuarios_sin_centro
+        - usuarios_inhabilitados
+        - permite_intercambio
+      properties:
+        total_centros:
+          type: integer
+          minimum: 0
+        centros_con_titular:
+          type: integer
+          minimum: 0
+        centros_vacantes:
+          type: integer
+          minimum: 0
+        invitaciones_pendientes:
+          type: integer
+          minimum: 0
+        usuarios_sin_centro:
+          type: integer
+          minimum: 0
+        usuarios_inhabilitados:
+          type: integer
+          minimum: 0
+        permite_intercambio:
+          type: boolean
+
+    IntegrantePlantelDto:
+      type: object
+      required: [usuario_id, nombre_completo, correo, fecha_asignacion]
+      properties:
+        usuario_id:
+          type: string
+          format: uuid
+        nombre_completo:
+          type: string
+        correo:
+          type: string
+          format: email
+        fecha_asignacion:
+          type: string
+          format: date-time
+          nullable: true
+
+    CentroPersonalDto:
+      type: object
+      required: [id, clave, nombre, contralor_actual, auditores]
+      properties:
+        id:
+          type: string
+          format: uuid
+        clave:
+          type: string
+        nombre:
+          type: string
+        contralor_actual:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/IntegrantePlantelDto'
+        auditores:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntegrantePlantelDto'
+
+    UsuarioSinCentroDto:
+      type: object
+      required: [usuario_id, nombre_completo, correo, rol, ultimo_centro_clave, fecha_salida]
+      properties:
+        usuario_id:
+          type: string
+          format: uuid
+        nombre_completo:
+          type: string
+        correo:
+          type: string
+          format: email
+        rol:
+          type: string
+          enum: [CONTRALOR, AUDITOR]
+        ultimo_centro_clave:
+          type: string
+          nullable: true
+        fecha_salida:
+          type: string
+          format: date-time
+          nullable: true
+
+    UsuarioInhabilitadoDto:
+      type: object
+      required: [usuario_id, nombre_completo, correo, rol, fecha_baja, motivo_baja]
+      properties:
+        usuario_id:
+          type: string
+          format: uuid
+        nombre_completo:
+          type: string
+        correo:
+          type: string
+          format: email
+        rol:
+          type: string
+          enum: [CONTRALOR, AUDITOR]
+        fecha_baja:
+          type: string
+          format: date-time
+          nullable: true
+        motivo_baja:
+          type: string
+          nullable: true
+
+    PersonalResumenResponseDto:
+      type: object
+      required: [kpis, centros, usuarios_sin_centro, usuarios_inhabilitados]
+      properties:
+        kpis:
+          $ref: '#/components/schemas/PersonalKpisDto'
+        centros:
+          type: array
+          items:
+            $ref: '#/components/schemas/CentroPersonalDto'
+        usuarios_sin_centro:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsuarioSinCentroDto'
+        usuarios_inhabilitados:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsuarioInhabilitadoDto'
+
+    CrearInvitacionRequestDto:
+      type: object
+      required: [nombre_completo, correo, rol]
+      properties:
+        nombre_completo:
+          type: string
+          minLength: 3
+          maxLength: 150
+        correo:
+          type: string
+          format: email
+        rol:
+          $ref: '#/components/schemas/RolInvitable'
+        centro_id:
+          type: string
+          format: uuid
+          nullable: true
+
+    InvitacionItemDto:
+      type: object
+      required: [id, nombre_completo, correo, rol, centro, estado, fecha_creacion, expira_en]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre_completo:
+          type: string
+        correo:
+          type: string
+          format: email
+        rol:
+          $ref: '#/components/schemas/RolInvitable'
+        centro:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/CentroResumenDto'
+        estado:
+          $ref: '#/components/schemas/EstadoInvitacion'
+        fecha_creacion:
+          type: string
+          format: date-time
+        expira_en:
+          type: string
+          format: date-time
+
+    InvitacionesListResponseDto:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvitacionItemDto'
+
+    CambiarCentroUsuarioRequestDto:
+      type: object
+      required: [centro_id]
+      properties:
+        centro_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: UUID del centro destino o `null` para dejar sin centro asignado.
+        motivo:
+          type: string
+          maxLength: 500
+          nullable: true
+
+    CambioCentroResponseDto:
+      type: object
+      required: [usuario_id, rol, centro_anterior, centro_nuevo, mensaje]
+      properties:
+        usuario_id:
+          type: string
+          format: uuid
+        rol:
+          type: string
+          enum: [CONTRALOR, AUDITOR]
+        centro_anterior:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/CentroResumenDto'
+        centro_nuevo:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/CentroResumenDto'
+        mensaje:
+          type: string
+
+    IntercambiarContraloresRequestDto:
+      type: object
+      required: [contralor_a_usuario_id, contralor_b_usuario_id]
+      properties:
+        contralor_a_usuario_id:
+          type: string
+          format: uuid
+        contralor_b_usuario_id:
+          type: string
+          format: uuid
+        motivo:
+          type: string
+          maxLength: 500
+          nullable: true
+
+    IntercambiarContraloresResponseDto:
+      type: object
+      required: [contralor_a, contralor_b, mensaje]
+      properties:
+        contralor_a:
+          $ref: '#/components/schemas/CambioCentroResponseDto'
+        contralor_b:
+          $ref: '#/components/schemas/CambioCentroResponseDto'
+        mensaje:
+          type: string
+
+    InhabilitarUsuarioRequestDto:
+      type: object
+      required: [motivo_baja]
+      properties:
+        motivo_baja:
+          type: string
+          minLength: 10
+          maxLength: 1000
+
+    ReactivarUsuarioRequestDto:
+      type: object
+      properties:
+        centro_id:
+          type: string
+          format: uuid
+          nullable: true
+        motivo:
+          type: string
+          maxLength: 500
+          nullable: true
+
+    EstadoUsuarioResponseDto:
+      type: object
+      required: [usuario_id, estado, centro, mensaje]
+      properties:
+        usuario_id:
+          type: string
+          format: uuid
+        estado:
+          $ref: '#/components/schemas/EstadoUsuario'
+        centro:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/CentroResumenDto'
+        mensaje:
+          type: string
+
+    HistorialAdscripcionItemDto:
+      type: object
+      required: [id, centro, rol, fecha_inicio, fecha_fin, motivo, asignado_por]
+      properties:
+        id:
+          type: string
+          format: uuid
+        centro:
+          $ref: '#/components/schemas/CentroResumenDto'
+        rol:
+          type: string
+          enum: [CONTRALOR, AUDITOR]
+        fecha_inicio:
+          type: string
+          format: date-time
+        fecha_fin:
+          type: string
+          format: date-time
+          nullable: true
+        motivo:
+          type: string
+          nullable: true
+        asignado_por:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/UsuarioResumenDto'
+
+    HistorialCentrosResponseDto:
+      type: object
+      required: [usuario, historial]
+      properties:
+        usuario:
+          $ref: '#/components/schemas/UsuarioResumenDto'
+        historial:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistorialAdscripcionItemDto'
+
+    # --- Centros (CONTRALOR_GENERAL) DTOs ---
+    CrearCentroRequestDto:
+      type: object
+      required: [nombre, clave]
+      properties:
+        nombre:
+          type: string
+          minLength: 3
+          maxLength: 200
+        clave:
+          type: string
+          minLength: 2
+          maxLength: 30
+          example: CUALTOS
+        jefa_usuario_id:
+          type: string
+          format: uuid
+          nullable: true
+
+    ActualizarCentroRequestDto:
+      type: object
+      properties:
+        nombre:
+          type: string
+          minLength: 3
+          maxLength: 200
+        clave:
+          type: string
+          minLength: 2
+          maxLength: 30
+        activo:
+          type: boolean
+
+    AsignarJefaCentroRequestDto:
+      type: object
+      required: [jefa_usuario_id]
+      properties:
+        jefa_usuario_id:
+          type: string
+          format: uuid
+          nullable: true
+
+    CentroGestionItemDto:
+      type: object
+      required: [id, clave, nombre, activo, jefa, contralor_actual, total_auditores]
+      properties:
+        id:
+          type: string
+          format: uuid
+        clave:
+          type: string
+        nombre:
+          type: string
+        activo:
+          type: boolean
+        jefa:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/UsuarioResumenDto'
+        contralor_actual:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/UsuarioResumenDto'
+        total_auditores:
+          type: integer
+          minimum: 0
+
+    CentrosGestionListResponseDto:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CentroGestionItemDto'

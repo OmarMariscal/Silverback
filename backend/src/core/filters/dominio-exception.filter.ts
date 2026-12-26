@@ -3,12 +3,47 @@ import { RecursoNoEncontradoException } from '@domain/excepciones/recurso-no-enc
 import { ReglaNegocioException } from '@domain/excepciones/regla-negocio.exception';
 import { ValidacionIntegridadException } from '@domain/excepciones/validacion-integridad.exception';
 import {
-  ExceptionFilter,
-  Catch,
   ArgumentsHost,
+  Catch,
+  ExceptionFilter,
   HttpStatus,
 } from '@nestjs/common';
 import { Response } from 'express';
+
+const STATUS_POR_CODIGO: Partial<Record<CodigoDeViolacion, HttpStatus>> = {
+  // 401 Unauthorized
+  [CodigoDeViolacion.CREDENCIALES_INVALIDAS]: HttpStatus.UNAUTHORIZED,
+  [CodigoDeViolacion.CUENTA_INACTIVA]: HttpStatus.UNAUTHORIZED,
+  [CodigoDeViolacion.SESION_REVOCADA]: HttpStatus.UNAUTHORIZED,
+  [CodigoDeViolacion.TOKEN_INVALIDO_O_EXPIRADO]: HttpStatus.UNAUTHORIZED,
+
+  // 403 Forbidden
+  [CodigoDeViolacion.ROL_INVALIDO]: HttpStatus.FORBIDDEN,
+  [CodigoDeViolacion.ACCESO_DENEGADO]: HttpStatus.FORBIDDEN,
+  [CodigoDeViolacion.SIN_CENTRO_ASIGNADO]: HttpStatus.FORBIDDEN,
+
+  // 409 Conflict
+  [CodigoDeViolacion.ENTIDAD_REPETIDA]: HttpStatus.CONFLICT,
+  [CodigoDeViolacion.CONFLICTO_CONCURRENCIA]: HttpStatus.CONFLICT,
+  [CodigoDeViolacion.CONFIRMACION_SALVEDADES_REQUERIDA]: HttpStatus.CONFLICT,
+  [CodigoDeViolacion.CORREO_YA_REGISTRADO]: HttpStatus.CONFLICT,
+  [CodigoDeViolacion.USUARIO_EXISTENTE_INACTIVO]: HttpStatus.CONFLICT,
+  [CodigoDeViolacion.INVITACION_PENDIENTE_EXISTENTE]: HttpStatus.CONFLICT,
+  [CodigoDeViolacion.CENTRO_CON_CONTRALOR_ACTIVO]: HttpStatus.CONFLICT,
+
+  // 429 Too Many Requests
+  [CodigoDeViolacion.CUENTA_BLOQUEADA_TEMPORALMENTE]:
+    HttpStatus.TOO_MANY_REQUESTS,
+};
+
+const ERROR_POR_STATUS: Partial<Record<HttpStatus, string>> = {
+  [HttpStatus.BAD_REQUEST]: 'Bad Request',
+  [HttpStatus.UNAUTHORIZED]: 'Unauthorized',
+  [HttpStatus.FORBIDDEN]: 'Forbidden',
+  [HttpStatus.NOT_FOUND]: 'Not Found',
+  [HttpStatus.CONFLICT]: 'Conflict',
+  [HttpStatus.TOO_MANY_REQUESTS]: 'Too Many Requests',
+};
 
 @Catch(
   ReglaNegocioException,
@@ -26,13 +61,12 @@ export class DominioExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
 
-    // Manejo del caso específico del 404 antes del 400
     if (exception instanceof RecursoNoEncontradoException) {
       const status = HttpStatus.NOT_FOUND;
       return response.status(status).json({
         statusCode: status,
         message: exception.message,
-        error: 'Not Found',
+        error: ERROR_POR_STATUS[status],
       });
     }
 
@@ -41,30 +75,19 @@ export class DominioExceptionFilter implements ExceptionFilter {
       return response.status(status).json({
         statusCode: status,
         message: exception.message,
+        error: ERROR_POR_STATUS[status],
         errores: exception.Errores,
       });
     }
 
     if (exception instanceof ReglaNegocioException) {
-      const esViolacionAutorizacion =
-        exception.codigoViolado === CodigoDeViolacion.ROL_INVALIDO ||
-        exception.codigoViolado === CodigoDeViolacion.ACCESO_DENEGADO;
-
-      const esViolacionConflicto =
-        exception.codigoViolado === CodigoDeViolacion.CONFLICTO_CONCURRENCIA ||
-        exception.codigoViolado ===
-          CodigoDeViolacion.CONFIRMACION_SALVEDADES_REQUERIDA;
-
-      const status = esViolacionAutorizacion
-        ? HttpStatus.FORBIDDEN
-        : esViolacionConflicto
-          ? HttpStatus.CONFLICT
-          : HttpStatus.BAD_REQUEST;
+      const status =
+        STATUS_POR_CODIGO[exception.codigoViolado] ?? HttpStatus.BAD_REQUEST;
 
       return response.status(status).json({
         statusCode: status,
         message: exception.message,
-        ...(esViolacionConflicto ? { error: 'Conflict' } : {}),
+        error: ERROR_POR_STATUS[status] ?? 'Bad Request',
         violationCode: exception.codigoViolado,
         ...(exception.detalles !== undefined
           ? { detalles: exception.detalles }
