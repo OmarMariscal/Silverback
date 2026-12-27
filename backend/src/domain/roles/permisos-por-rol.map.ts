@@ -2,6 +2,12 @@ import { Roles } from './roles.enum';
 import { Permisos } from './permisos.enum';
 
 export const PERMISOS_POR_DEFECTO: Record<Roles, Permisos[]> = {
+  [Roles.CONTRALOR_GENERAL]: [
+    Permisos.LEER_POA,
+    Permisos.GESTIONAR_PERSONAL_JURISDICCION,
+    Permisos.GESTIONAR_CENTROS_UNIVERSITARIOS,
+    Permisos.GESTIONAR_JEFATURAS,
+  ],
   [Roles.JEFA]: [
     // POA
     Permisos.LEER_POA,
@@ -9,8 +15,11 @@ export const PERMISOS_POR_DEFECTO: Record<Roles, Permisos[]> = {
 
     Permisos.VER_DASHBOARD_JEFATURA,
 
-    //SubActividades
+    // SubActividades
     Permisos.GESTIONAR_SUPERVISION_SUBACTIVIDADES,
+
+    // Gobernanza y Gestión de Personal
+    Permisos.GESTIONAR_PERSONAL_JURISDICCION,
   ],
   [Roles.CONTRALOR]: [
     // POA
