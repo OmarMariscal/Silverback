@@ -1,0 +1,6 @@
+export enum EstadoInvitacion {
+  PENDIENTE = 'PENDIENTE',
+  ACEPTADA = 'ACEPTADA',
+  REVOCADA = 'REVOCADA',
+  EXPIRADA = 'EXPIRADA',
+}
