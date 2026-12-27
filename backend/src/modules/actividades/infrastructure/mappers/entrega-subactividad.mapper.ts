@@ -35,6 +35,9 @@ export class EntregaSubActividadMapper implements Mapper<
         entity.getEstadoDictamen(),
       ),
       comentarios_entrega: entity.getComentariosEntrega(),
+      comentario_dictamen: null,
+      autorizada_con_pendientes: false,
+      dictaminado_por_usuario_id: null,
       fecha_envio: entity.getFechaEnvio(),
       fecha_dictamen: entity.getFechaDictamen(),
     };

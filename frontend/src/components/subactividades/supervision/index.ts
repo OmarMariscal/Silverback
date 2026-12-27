@@ -1,0 +1,10 @@
+export { AcordeonSolventadas } from './AcordeonSolventadas';
+export { CabeceraSupervision } from './CabeceraSupervision';
+export { ContenedorSupervisionSubactividad } from './ContenedorSupervisionSubactividad';
+export { HistorialSupervision } from './HistorialSupervision';
+export { InformacionPlantel } from './InformacionPlantel';
+export { ModalCierreSalvedades } from './ModalCierreSalvedades';
+export { PanelDictamenObservaciones } from './PanelDictamenObservaciones';
+export { PanelEvidenciasSupervision } from './PanelEvidenciasSupervision';
+export { VistaHistoricaSupervision } from './VistaHistoricaSupervision';
+export { VistaSoloLecturaSupervision } from './VistaSoloLecturaSupervision';

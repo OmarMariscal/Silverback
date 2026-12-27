@@ -1,0 +1,1992 @@
+openapi: "3.0.3"
+info:
+  title: "API Silverback — Sprint 03: Supervisión de Jefatura y Trazabilidad (US_04–US_07)"
+  version: "1.1.0"
+  description: |
+    Contrato OpenAPI 3.0.3 (Contract-First) para el módulo de Supervisión y Dictamen de Subactividades (Rol JEFA), actualización del histórico inmutable compartido y unificación de la vista del Contralor.
+
+    Uso con Stoplight Prism (Mock Server):
+    - Levantar el servicio api_mock en Docker (http://localhost:4010).
+    - Enviar cualquier header Authorization: Bearer mock-token.
+    - Seleccionar escenarios específicos con el header Prefer: example=<nombre_ejemplo> o forzar códigos de error con Prefer: code=409.
+
+    Uso con Postman:
+    - Importar este archivo YAML directamente en Postman (Import -> File).
+    - Postman creará la colección con variables {{baseUrl}} y todos los ejemplos guardados.
+servers:
+  - url: "http://localhost:4010"
+    description: "Mock Server Local (Stoplight Prism — Docker)"
+  - url: "http://localhost:3000"
+    description: "Backend Desarrollo Local (NestJS)"
+tags:
+  - name: "Subactividades (Supervisión y Dictamen)"
+    description: "Endpoints exclusivos de la Jefatura para revisar evidencias, calificar observaciones/recomendaciones acumulativas, devolver o autorizar subactividades."
+  - name: "Subactividades (Ejecución y Evidencias)"
+    description: "Endpoints compartidos o actualizados del ciclo de ejecución, historial inmutable y descarga/previsualización segura de evidencias."
+paths:
+  "/api/v1/sub-actividades/{subActividadId}/vista-supervision":
+    get:
+      tags:
+        - "Subactividades (Supervisión y Dictamen)"
+      summary: "Obtener vista completa de supervisión de una subactividad (Rol JEFA)"
+      description: |
+        Devuelve toda la información necesaria para renderizar la pantalla de supervisión de la Jefa: cabecera con tipo (AUDITORIA/REVISION), estado y permite_dictamen; información del plantel y contralor; evidencias y comentario de la última entrega; hallazgos acumulados para evaluación (con origen y cierre) e historial de versiones.
+
+        - permite_dictamen es true únicamente cuando la subactividad está en EN_REVISION y el POA en AUTORIZADO (sin bloqueo por cambio de año fiscal para soportar rezagos).
+        - Aislamiento Multi-Jefa: valida que el centro/contralor pertenezca a la jurisdicción de la Jefa autenticada.
+      operationId: SubactividadesSupervisionController_getVistaSupervision
+      security:
+        - bearer: []
+      parameters:
+        - "$ref": "#/components/parameters/SubActividadIdParam"
+      responses:
+        "200":
+          description: "Vista de supervisión generada con éxito."
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/VistaSupervisionResponseDto"
+              examples:
+                auditoria_en_revision_v3:
+                  summary: "Auditoría EN_REVISION (V3) con arrastradas y 1 solventada"
+                  value:
+                    meta_cabecera:
+                      actividad_id: a1b2c3d4-1111-4222-8333-444455556666
+                      actividad_folio: "05"
+                      actividad_titulo: "Control de Asistencias del Personal Académico"
+                      folio: "05.1"
+                      titulo: "Verificación de reportes de asistencia en formato físico y digital"
+                      tipo: AUDITORIA
+                      centro_clave: CUCEI
+                      version_actual: 3
+                      estado_actual: EN_REVISION
+                      semaforo: PRECAUCION
+                      etiqueta_semaforo: "Próximo a Vencer"
+                      permite_dictamen: true
+                      es_rezago: false
+                    informacion_plantel:
+                      centro_id: c1111111-2222-4333-8444-555566667777
+                      centro_clave: CUCEI
+                      centro_nombre: "Centro Universitario de Ciencias Exactas e Ingenierías"
+                      contralor_nombre: "Lic. Carlos Mendoza Ruiz"
+                      periodo_ejecucion:
+                        inicio: "2026-01-15T00:00:00.000Z"
+                        fin: "2026-02-15T00:00:00.000Z"
+                      duracion_estimada_semanas: 5
+                      cierre_global_poa: "2026-12-31T23:59:59.000Z"
+                    entrega_actual:
+                      entrega_id: e3333333-aaaa-4bbb-8ccc-dddddddddddd
+                      version: 3
+                      estado_dictamen: EN_REVISION
+                      fecha_envio: "2026-10-14T16:15:00.000Z"
+                      fecha_dictamen: null
+                      comentarios_entrega: "Se adjuntan las firmas solicitadas en la Observación #2 y se ajustó la pestaña 3 de la cédula Excel correspondiente a la Observación #3."
+                      comentario_dictamen: null
+                      autorizada_con_pendientes: false
+                      dictaminado_por: null
+                      evidencias:
+                        - id: f1111111-aaaa-4bbb-8ccc-111111111111
+                          nombre_original: firmas_computacionales_corregido.pdf
+                          peso_bytes: 2516582
+                          peso_mb: 2.4
+                          peso_formateado: "2.4 MB"
+                          tipo_mime: application/pdf
+                          permite_previsualizacion: true
+                          fecha_subida: "2026-10-14T16:12:00.000Z"
+                        - id: f2222222-aaaa-4bbb-8ccc-222222222222
+                          nombre_original: cedula_asistencias_enero_marzo_v3.xlsx
+                          peso_bytes: 696320
+                          peso_mb: 0.66
+                          peso_formateado: "680 KB"
+                          tipo_mime: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+                          permite_previsualizacion: false
+                          fecha_subida: "2026-10-14T16:14:00.000Z"
+                    observaciones_para_evaluar:
+                      - id: "0b111111-1111-4111-8111-111111111111"
+                        numero_secuencia: 1
+                        correlativo: "Observación #1"
+                        descripcion: "Falta incluir la portada institucional firmada en las actas departamentales."
+                        estado_solvencia: SOLVENTADA
+                        version_origen: 1
+                        version_solventada: 2
+                        es_arrastrada: true
+                      - id: "0b222222-2222-4222-8222-222222222222"
+                        numero_secuencia: 2
+                        correlativo: "Observación #2"
+                        descripcion: "No se adjuntaron las firmas autógrafas del departamento de Ciencias Computacionales."
+                        estado_solvencia: NO_SOLVENTADA
+                        version_origen: 1
+                        version_solventada: null
+                        es_arrastrada: true
+                      - id: "0b333333-3333-4333-8333-333333333333"
+                        numero_secuencia: 3
+                        correlativo: "Observación #3"
+                        descripcion: "Las fechas de corte en la pestaña 3 del Excel no coinciden con el periodo enero-marzo."
+                        estado_solvencia: PARCIALMENTE_SOLVENTADA
+                        version_origen: 2
+                        version_solventada: null
+                        es_arrastrada: true
+                    siguiente_numero_secuencia: 4
+                    resumen_observaciones:
+                      total: 3
+                      solventadas: 1
+                      parcialmente_solventadas: 1
+                      no_solventadas: 1
+                    historial_versiones:
+                      - id: e3333333-aaaa-4bbb-8ccc-dddddddddddd
+                        version: 3
+                        estado_operativo: EN_REVISION
+                        estado_dictamen: EN_REVISION
+                        etiqueta: "Enviado a Revisión (V3)"
+                        fecha: "2026-10-14T16:15:00.000Z"
+                        es_version_actual: true
+                        tiene_observaciones: false
+                        tiene_archivos_subidos: true
+                        autorizada_con_pendientes: false
+                      - id: e2222222-aaaa-4bbb-8ccc-dddddddddddd
+                        version: 2
+                        estado_operativo: DEVUELTA
+                        estado_dictamen: DEVUELTA_CON_OBSERVACIONES
+                        etiqueta: "Devuelto con Observaciones (V2)"
+                        fecha: "2026-10-12T22:30:00.000Z"
+                        es_version_actual: false
+                        tiene_observaciones: true
+                        tiene_archivos_subidos: true
+                        autorizada_con_pendientes: false
+                      - id: e1111111-aaaa-4bbb-8ccc-dddddddddddd
+                        version: 1
+                        estado_operativo: DEVUELTA
+                        estado_dictamen: DEVUELTA_CON_OBSERVACIONES
+                        etiqueta: "Devuelto con Observaciones (V1)"
+                        fecha: "2026-10-10T17:00:00.000Z"
+                        es_version_actual: false
+                        tiene_observaciones: true
+                        tiene_archivos_subidos: true
+                        autorizada_con_pendientes: false
+                revision_en_revision_v1:
+                  summary: "Revisión EN_REVISION (V1) limpia sin hallazgos previos"
+                  value:
+                    meta_cabecera:
+                      actividad_id: a2b2c3d4-1111-4222-8333-444455556666
+                      actividad_folio: "02"
+                      actividad_titulo: "Revisión al Inventario de Bienes Muebles"
+                      folio: "02.3"
+                      titulo: "Verificación de resguardos patrimoniales del laboratorio"
+                      tipo: REVISION
+                      centro_clave: CUCEI
+                      version_actual: 1
+                      estado_actual: EN_REVISION
+                      semaforo: A_TIEMPO
+                      etiqueta_semaforo: "A Tiempo"
+                      permite_dictamen: true
+                      es_rezago: false
+                    informacion_plantel:
+                      centro_id: c1111111-2222-4333-8444-555566667777
+                      centro_clave: CUCEI
+                      centro_nombre: "Centro Universitario de Ciencias Exactas e Ingenierías"
+                      contralor_nombre: "Lic. Carlos Mendoza Ruiz"
+                      periodo_ejecucion:
+                        inicio: "2026-09-01T00:00:00.000Z"
+                        fin: "2026-11-30T00:00:00.000Z"
+                      duracion_estimada_semanas: 13
+                      cierre_global_poa: "2026-12-31T23:59:59.000Z"
+                    entrega_actual:
+                      entrega_id: e1000000-aaaa-4bbb-8ccc-dddddddddddd
+                      version: 1
+                      estado_dictamen: EN_REVISION
+                      fecha_envio: "2026-10-15T15:00:00.000Z"
+                      fecha_dictamen: null
+                      comentarios_entrega: "Primera entrega con los resguardos firmados del laboratorio."
+                      comentario_dictamen: null
+                      autorizada_con_pendientes: false
+                      dictaminado_por: null
+                      evidencias:
+                        - id: f3333333-aaaa-4bbb-8ccc-333333333333
+                          nombre_original: resguardos_laboratorio_v1.pdf
+                          peso_bytes: 1258291
+                          peso_mb: 1.2
+                          peso_formateado: "1.2 MB"
+                          tipo_mime: application/pdf
+                          permite_previsualizacion: true
+                          fecha_subida: "2026-10-15T14:58:00.000Z"
+                    observaciones_para_evaluar: []
+                    siguiente_numero_secuencia: 1
+                    resumen_observaciones:
+                      total: 0
+                      solventadas: 0
+                      parcialmente_solventadas: 0
+                      no_solventadas: 0
+                    historial_versiones:
+                      - id: e1000000-aaaa-4bbb-8ccc-dddddddddddd
+                        version: 1
+                        estado_operativo: EN_REVISION
+                        estado_dictamen: EN_REVISION
+                        etiqueta: "Enviado a Revisión"
+                        fecha: "2026-10-15T15:00:00.000Z"
+                        es_version_actual: true
+                        tiene_observaciones: false
+                        tiene_archivos_subidos: true
+                        autorizada_con_pendientes: false
+                concluida_con_salvedades:
+                  summary: "Modo solo lectura — Subactividad CONCLUIDA con Salvedades"
+                  value:
+                    meta_cabecera:
+                      actividad_id: a1b2c3d4-1111-4222-8333-444455556666
+                      actividad_folio: "05"
+                      actividad_titulo: "Control de Asistencias del Personal Académico"
+                      folio: "05.1"
+                      titulo: "Verificación de reportes de asistencia en formato físico y digital"
+                      tipo: AUDITORIA
+                      centro_clave: CUCEI
+                      version_actual: 3
+                      estado_actual: CONCLUIDA
+                      semaforo: A_TIEMPO
+                      etiqueta_semaforo: "A Tiempo"
+                      permite_dictamen: false
+                      es_rezago: false
+                    informacion_plantel:
+                      centro_id: c1111111-2222-4333-8444-555566667777
+                      centro_clave: CUCEI
+                      centro_nombre: "Centro Universitario de Ciencias Exactas e Ingenierías"
+                      contralor_nombre: "Lic. Carlos Mendoza Ruiz"
+                      periodo_ejecucion:
+                        inicio: "2026-01-15T00:00:00.000Z"
+                        fin: "2026-02-15T00:00:00.000Z"
+                      duracion_estimada_semanas: 5
+                      cierre_global_poa: "2026-12-31T23:59:59.000Z"
+                    entrega_actual:
+                      entrega_id: e3333333-aaaa-4bbb-8ccc-dddddddddddd
+                      version: 3
+                      estado_dictamen: APROBADA
+                      fecha_envio: "2026-10-14T16:15:00.000Z"
+                      fecha_dictamen: "2026-10-15T18:40:00.000Z"
+                      comentarios_entrega: "Se adjuntan las firmas solicitadas."
+                      comentario_dictamen: "Se autoriza el cierre por término del ejercicio fiscal; el sello faltante se turnará por oficio complementario."
+                      autorizada_con_pendientes: true
+                      dictaminado_por:
+                        id: u9999999-aaaa-4bbb-8ccc-999999999999
+                        nombre_completo: "Mtra. Elena Vázquez Morales"
+                      evidencias:
+                        - id: f1111111-aaaa-4bbb-8ccc-111111111111
+                          nombre_original: firmas_computacionales_corregido.pdf
+                          peso_bytes: 2516582
+                          peso_mb: 2.4
+                          peso_formateado: "2.4 MB"
+                          tipo_mime: application/pdf
+                          permite_previsualizacion: true
+                          fecha_subida: "2026-10-14T16:12:00.000Z"
+                    observaciones_para_evaluar:
+                      - id: "0b111111-1111-4111-8111-999999999991"
+                        numero_secuencia: 1
+                        correlativo: "Observación #1"
+                        descripcion: "Falta incluir la portada institucional firmada en las actas departamentales."
+                        estado_solvencia: SOLVENTADA
+                        version_origen: 1
+                        version_solventada: 2
+                        es_arrastrada: true
+                      - id: "0b222222-2222-4222-8222-999999999992"
+                        numero_secuencia: 2
+                        correlativo: "Observación #2"
+                        descripcion: "Queda pendiente únicamente el sello físico de coordinación, turnado por oficio."
+                        estado_solvencia: PARCIALMENTE_SOLVENTADA
+                        version_origen: 1
+                        version_solventada: null
+                        es_arrastrada: true
+                    siguiente_numero_secuencia: 3
+                    resumen_observaciones:
+                      total: 2
+                      solventadas: 1
+                      parcialmente_solventadas: 1
+                      no_solventadas: 0
+                    historial_versiones:
+                      - id: e3333333-aaaa-4bbb-8ccc-dddddddddddd
+                        version: 3
+                        estado_operativo: CONCLUIDA
+                        estado_dictamen: APROBADA
+                        etiqueta: "Aprobado con Salvedades (V3)"
+                        fecha: "2026-10-15T18:40:00.000Z"
+                        es_version_actual: true
+                        tiene_observaciones: true
+                        tiene_archivos_subidos: true
+                        autorizada_con_pendientes: true
+        "401":
+          "$ref": "#/components/responses/UnauthorizedError"
+        "403":
+          "$ref": "#/components/responses/ForbiddenMultiJefaError"
+        "404":
+          "$ref": "#/components/responses/NotFoundError"
+  "/api/v1/sub-actividades/{subActividadId}/dictamen/devolver":
+    post:
+      tags:
+        - "Subactividades (Supervisión y Dictamen)"
+      summary: "Emitir dictamen de devolución con observaciones/recomendaciones (Rol JEFA)"
+      description: |
+        Evalúa la entrega activa en EN_REVISION, persiste el snapshot inmutable de todas las observaciones/recomendaciones (arrastradas + nuevas), cambia la entrega a DEVUELTA_CON_OBSERVACIONES y la subactividad a DEVUELTA.
+
+        Reglas de dominio aplicadas:
+        1. entrega_id debe coincidir con la última entrega EN_REVISION (optimistic locking -> 409).
+        2. Deben enviarse todas las secuencias arrastradas de la última versión dictaminada (no se pueden omitir).
+        3. Debe quedar al menos 1 hallazgo en estado NO_SOLVENTADA o PARCIALMENTE_SOLVENTADA.
+        4. Si una observación solventada se cambia a NO_SOLVENTADA o PARCIALMENTE_SOLVENTADA, se reabre (version_solventada = null) solo en esta versión.
+        5. En NestJS usar @HttpCode(HttpStatus.OK).
+      operationId: SubactividadesSupervisionController_devolverSubActividad
+      security:
+        - bearer: []
+      parameters:
+        - "$ref": "#/components/parameters/SubActividadIdParam"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/DictaminarDevolucionRequestDto"
+            examples:
+              devolucion_v3_con_reapertura_y_nueva:
+                summary: "Devolución V3 actualizando arrastradas + agregando Obs #4"
+                value:
+                  entrega_id: e3333333-aaaa-4bbb-8ccc-dddddddddddd
+                  comentario_dictamen: "Se solventó la observación #3; favor de corregir el sello faltante de la #2 y atender la nueva observación #4."
+                  observaciones_arrastradas:
+                    - numero_secuencia: 1
+                      descripcion: "Falta incluir la portada institucional firmada en las actas departamentales."
+                      estado_solvencia: SOLVENTADA
+                    - numero_secuencia: 2
+                      descripcion: "Se adjuntaron firmas pero sigue faltando el sello del coordinador de Ciencias Computacionales."
+                      estado_solvencia: PARCIALMENTE_SOLVENTADA
+                    - numero_secuencia: 3
+                      descripcion: "Fechas de corte corregidas adecuadamente en la pestaña 3."
+                      estado_solvencia: SOLVENTADA
+                  nuevas_observaciones:
+                    - descripcion: "La hoja 2 de la cédula Excel presenta discrepancia en los nombres de los docentes titulares."
+                      estado_solvencia: NO_SOLVENTADA
+              devolucion_v1_primera_vez:
+                summary: "Primera devolución (V1) de una Revisión con recomendaciones nuevas"
+                value:
+                  entrega_id: e1000000-aaaa-4bbb-8ccc-dddddddddddd
+                  comentario_dictamen: "Favor de atender las recomendaciones señaladas antes del cierre mensual."
+                  observaciones_arrastradas: []
+                  nuevas_observaciones:
+                    - descripcion: "Anexar copia del resguardo firmado por el jefe de laboratorio."
+                      estado_solvencia: NO_SOLVENTADA
+                    - descripcion: "Unificar la nomenclatura de los números de inventario."
+                      estado_solvencia: PARCIALMENTE_SOLVENTADA
+      responses:
+        "200":
+          description: "Subactividad devuelta con snapshot inmutable de observaciones/recomendaciones."
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/DictamenDevolucionResponseDto"
+              examples:
+                devolucion_exitosa:
+                  summary: "Devolución V3 registrada exitosamente"
+                  value:
+                    sub_actividad_id: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+                    entrega_id: e3333333-aaaa-4bbb-8ccc-dddddddddddd
+                    version: 3
+                    tipo: AUDITORIA
+                    estado_anterior: EN_REVISION
+                    estado_nuevo: DEVUELTA
+                    estado_dictamen: DEVUELTA_CON_OBSERVACIONES
+                    comentario_dictamen: "Se solventó la observación #3; favor de corregir el sello faltante de la #2 y atender la nueva observación #4."
+                    fecha_dictamen: "2026-10-15T18:30:00.000Z"
+                    dictaminado_por:
+                      id: u9999999-aaaa-4bbb-8ccc-999999999999
+                      nombre_completo: "Mtra. Elena Vázquez Morales"
+                    resumen_observaciones:
+                      total: 4
+                      solventadas: 2
+                      parcialmente_solventadas: 1
+                      no_solventadas: 1
+                    observaciones:
+                      - id: "0b444444-1111-4111-8111-000000000001"
+                        numero_secuencia: 1
+                        correlativo: "Observación #1"
+                        descripcion: "Falta incluir la portada institucional firmada en las actas departamentales."
+                        estado_solvencia: SOLVENTADA
+                        version_origen: 1
+                        version_solventada: 2
+                        es_arrastrada: true
+                      - id: "0b444444-1111-4111-8111-000000000002"
+                        numero_secuencia: 2
+                        correlativo: "Observación #2"
+                        descripcion: "Se adjuntaron firmas pero sigue faltando el sello del coordinador de Ciencias Computacionales."
+                        estado_solvencia: PARCIALMENTE_SOLVENTADA
+                        version_origen: 1
+                        version_solventada: null
+                        es_arrastrada: true
+                      - id: "0b444444-1111-4111-8111-000000000003"
+                        numero_secuencia: 3
+                        correlativo: "Observación #3"
+                        descripcion: "Fechas de corte corregidas adecuadamente en la pestaña 3."
+                        estado_solvencia: SOLVENTADA
+                        version_origen: 2
+                        version_solventada: 3
+                        es_arrastrada: true
+                      - id: "0b444444-1111-4111-8111-000000000004"
+                        numero_secuencia: 4
+                        correlativo: "Observación #4"
+                        descripcion: "La hoja 2 de la cédula Excel presenta discrepancia en los nombres de los docentes titulares."
+                        estado_solvencia: NO_SOLVENTADA
+                        version_origen: 3
+                        version_solventada: null
+                        es_arrastrada: false
+                    mensaje: "La subactividad ha sido devuelta al Contralor con 2 observaciones abiertas."
+        "400":
+          description: "Violación de regla de negocio o validación de payload."
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/HttpErrorDto"
+              examples:
+                sin_hallazgos_abiertos:
+                  summary: "Intento de devolución sin observaciones abiertas"
+                  value:
+                    statusCode: 400
+                    message: "Para devolver la subactividad debe existir al menos 1 observación o recomendación en estado NO_SOLVENTADA o PARCIALMENTE_SOLVENTADA."
+                    violationCode: "DATOS INSUFICIENTES"
+                omision_arrastrada:
+                  summary: "Payload omite una observación arrastrada"
+                  value:
+                    statusCode: 400
+                    message: "El dictamen debe evaluar todas las observaciones arrastradas de la versión anterior. Falta la secuencia #2."
+                    violationCode: "DATOS INSUFICIENTES"
+        "401":
+          "$ref": "#/components/responses/UnauthorizedError"
+        "403":
+          "$ref": "#/components/responses/ForbiddenMultiJefaError"
+        "404":
+          "$ref": "#/components/responses/NotFoundError"
+        "409":
+          "$ref": "#/components/responses/ConflictConcurrenciaError"
+  "/api/v1/sub-actividades/{subActividadId}/dictamen/autorizar":
+    post:
+      tags:
+        - "Subactividades (Supervisión y Dictamen)"
+      summary: "Autorizar y concluir una subactividad (limpia o con salvedades — Rol JEFA)"
+      description: |
+        Persiste el snapshot final de observaciones/recomendaciones (si aplica), marca la entrega activa como APROBADA, cambia la subactividad a CONCLUIDA y recalcula atómicamente Actividad.porcentaje_global.
+
+        Salvaguarda de Cierre con Salvedades:
+        - Si existe al menos 1 hallazgo en NO_SOLVENTADA o PARCIALMENTE_SOLVENTADA y forzar_autorizacion_con_pendientes es false (u omitido), el backend rechaza con 409 Conflict (CONFIRMACION_SALVEDADES_REQUERIDA).
+        - Si forzar_autorizacion_con_pendientes es true, comentario_dictamen pasa a ser obligatorio (mínimo 15 caracteres) y se guarda autorizada_con_pendientes = true.
+        - En NestJS usar @HttpCode(HttpStatus.OK).
+      operationId: SubactividadesSupervisionController_autorizarSubActividad
+      security:
+        - bearer: []
+      parameters:
+        - "$ref": "#/components/parameters/SubActividadIdParam"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/DictaminarAutorizacionRequestDto"
+            examples:
+              autorizacion_limpia_v2:
+                summary: "Autorización limpia (todas las observaciones solventadas)"
+                value:
+                  entrega_id: e3333333-aaaa-4bbb-8ccc-dddddddddddd
+                  forzar_autorizacion_con_pendientes: false
+                  comentario_dictamen: "Todas las observaciones fueron solventadas conforme a la normativa."
+                  observaciones_arrastradas:
+                    - numero_secuencia: 1
+                      descripcion: "Falta incluir la portada institucional firmada en las actas departamentales."
+                      estado_solvencia: SOLVENTADA
+                    - numero_secuencia: 2
+                      descripcion: "Firmas y sellos del departamento completos."
+                      estado_solvencia: SOLVENTADA
+                    - numero_secuencia: 3
+                      descripcion: "Rango de fechas enero-marzo validado correctamente."
+                      estado_solvencia: SOLVENTADA
+                  nuevas_observaciones: []
+              autorizacion_con_salvedades:
+                summary: "Autorización explícita con salvedades (requiere justificación >= 15 chars)"
+                value:
+                  entrega_id: e3333333-aaaa-4bbb-8ccc-dddddddddddd
+                  forzar_autorizacion_con_pendientes: true
+                  comentario_dictamen: "Se autoriza el cierre por término del ejercicio fiscal; las firmas faltantes se turnarán mediante oficio complementario a la Coordinación General."
+                  observaciones_arrastradas:
+                    - numero_secuencia: 1
+                      descripcion: "Falta incluir la portada institucional firmada en las actas departamentales."
+                      estado_solvencia: SOLVENTADA
+                    - numero_secuencia: 2
+                      descripcion: "Queda pendiente únicamente el sello físico de coordinación, turnado por oficio."
+                      estado_solvencia: PARCIALMENTE_SOLVENTADA
+                  nuevas_observaciones: []
+      responses:
+        "200":
+          description: "Subactividad concluida exitosamente y avance de la Actividad recalculado."
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/DictamenAutorizacionResponseDto"
+              examples:
+                autorizada_limpia:
+                  summary: "Autorización limpia sin salvedades"
+                  value:
+                    sub_actividad_id: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+                    entrega_id: e3333333-aaaa-4bbb-8ccc-dddddddddddd
+                    version: 3
+                    tipo: AUDITORIA
+                    estado_anterior: EN_REVISION
+                    estado_nuevo: CONCLUIDA
+                    estado_dictamen: APROBADA
+                    autorizada_con_pendientes: false
+                    comentario_dictamen: "Todas las observaciones fueron solventadas conforme a la normativa."
+                    fecha_dictamen: "2026-10-15T18:40:00.000Z"
+                    dictaminado_por:
+                      id: u9999999-aaaa-4bbb-8ccc-999999999999
+                      nombre_completo: "Mtra. Elena Vázquez Morales"
+                    porcentaje_global_actividad: 100.0
+                    resumen_observaciones:
+                      total: 3
+                      solventadas: 3
+                      parcialmente_solventadas: 0
+                      no_solventadas: 0
+                    observaciones:
+                      - id: "0b555555-1111-4111-8111-000000000001"
+                        numero_secuencia: 1
+                        correlativo: "Observación #1"
+                        descripcion: "Falta incluir la portada institucional firmada en las actas departamentales."
+                        estado_solvencia: SOLVENTADA
+                        version_origen: 1
+                        version_solventada: 2
+                        es_arrastrada: true
+                      - id: "0b555555-1111-4111-8111-000000000002"
+                        numero_secuencia: 2
+                        correlativo: "Observación #2"
+                        descripcion: "Firmas y sellos del departamento completos."
+                        estado_solvencia: SOLVENTADA
+                        version_origen: 1
+                        version_solventada: 3
+                        es_arrastrada: true
+                      - id: "0b555555-1111-4111-8111-000000000003"
+                        numero_secuencia: 3
+                        correlativo: "Observación #3"
+                        descripcion: "Rango de fechas enero-marzo validado correctamente."
+                        estado_solvencia: SOLVENTADA
+                        version_origen: 2
+                        version_solventada: 3
+                        es_arrastrada: true
+                    mensaje: "La subactividad ha sido autorizada y concluida exitosamente."
+                autorizada_con_salvedades:
+                  summary: "Autorización concluida con salvedades"
+                  value:
+                    sub_actividad_id: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+                    entrega_id: e3333333-aaaa-4bbb-8ccc-dddddddddddd
+                    version: 3
+                    tipo: AUDITORIA
+                    estado_anterior: EN_REVISION
+                    estado_nuevo: CONCLUIDA
+                    estado_dictamen: APROBADA
+                    autorizada_con_pendientes: true
+                    comentario_dictamen: "Se autoriza el cierre por término del ejercicio fiscal; las firmas faltantes se turnarán mediante oficio complementario a la Coordinación General."
+                    fecha_dictamen: "2026-10-15T18:45:00.000Z"
+                    dictaminado_por:
+                      id: u9999999-aaaa-4bbb-8ccc-999999999999
+                      nombre_completo: "Mtra. Elena Vázquez Morales"
+                    porcentaje_global_actividad: 50.0
+                    resumen_observaciones:
+                      total: 2
+                      solventadas: 1
+                      parcialmente_solventadas: 1
+                      no_solventadas: 0
+                    observaciones:
+                      - id: "0b666666-1111-4111-8111-000000000001"
+                        numero_secuencia: 1
+                        correlativo: "Observación #1"
+                        descripcion: "Falta incluir la portada institucional firmada en las actas departamentales."
+                        estado_solvencia: SOLVENTADA
+                        version_origen: 1
+                        version_solventada: 2
+                        es_arrastrada: true
+                      - id: "0b666666-1111-4111-8111-000000000002"
+                        numero_secuencia: 2
+                        correlativo: "Observación #2"
+                        descripcion: "Queda pendiente únicamente el sello físico de coordinación, turnado por oficio."
+                        estado_solvencia: PARCIALMENTE_SOLVENTADA
+                        version_origen: 1
+                        version_solventada: null
+                        es_arrastrada: true
+                    mensaje: "La subactividad ha sido autorizada y concluida con salvedades (1 observación abierta)."
+        "400":
+          description: "Error de validación (ej. justificación < 15 caracteres al forzar salvedades)."
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/HttpErrorDto"
+              examples:
+                justificacion_insuficiente:
+                  summary: "Falta justificación obligatoria de salvedades"
+                  value:
+                    statusCode: 400
+                    message: "Al autorizar con hallazgos pendientes debes redactar una justificación (comentario_dictamen) de al menos 15 caracteres."
+                    violationCode: "DATOS INSUFICIENTES"
+        "401":
+          "$ref": "#/components/responses/UnauthorizedError"
+        "403":
+          "$ref": "#/components/responses/ForbiddenMultiJefaError"
+        "404":
+          "$ref": "#/components/responses/NotFoundError"
+        "409":
+          description: "Conflicto: confirmación explícita de salvedades requerida o conflicto de concurrencia."
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/HttpErrorDto"
+              examples:
+                confirmacion_salvedades_requerida:
+                  summary: "409 — Se requiere confirmación explícita de cierre con salvedades"
+                  value:
+                    statusCode: 409
+                    message: "Existen 2 observaciones sin solventar por completo. Envía forzar_autorizacion_con_pendientes=true y una justificación obligatoria para concluir con salvedades."
+                    violationCode: CONFIRMACION_SALVEDADES_REQUERIDA
+                    detalles:
+                      pendientes_totales: 2
+                      no_solventadas: 1
+                      parcialmente_solventadas: 1
+                conflicto_concurrencia:
+                  summary: "409 — Entrega ya dictaminada (doble envío)"
+                  value:
+                    statusCode: 409
+                    message: "La entrega especificada ya fue dictaminada o no corresponde a la versión activa en revisión."
+                    violationCode: CONFLICTO_CONCURRENCIA
+  "/api/v1/sub-actividades/{subActividadId}/vista-entrega":
+    get:
+      tags:
+        - "Subactividades (Ejecución y Evidencias)"
+      summary: "Obtener vista de entrega del Contralor (actualizada con tipo, solventadas y última resolución)"
+      description: |
+        Contrato evolucionado (retrocompatible) de la vista actual del Contralor.
+        - Corrige folio y titulo para devolver los de la subactividad y agrega actividad_folio, actividad_titulo y tipo.
+        - Añade observaciones_solventadas para alimentar el acordeón verde desplegable.
+        - Añade ultima_resolucion (comentario_dictamen, autorizada_con_pendientes, dictaminado_por, fecha_dictamen) para los estados de solo lectura (EN_REVISION / CONCLUIDA).
+        - Corrige cierre_global_poa al 31 de diciembre del año fiscal.
+      operationId: SubactividadesEjecucionController_getVistaEntrega
+      security:
+        - bearer: []
+      parameters:
+        - "$ref": "#/components/parameters/SubActividadIdParam"
+      responses:
+        "200":
+          description: "Vista de entrega del Contralor obtenida con éxito."
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/VistaEntregaResponseDto"
+              examples:
+                contralor_devuelta_con_solventadas:
+                  summary: "Subactividad DEVUELTA con 2 abiertas y 1 en acordeón de solventadas"
+                  value:
+                    meta_cabecera:
+                      actividad_id: a1b2c3d4-1111-4222-8333-444455556666
+                      actividad_folio: "05"
+                      actividad_titulo: "Control de Asistencias del Personal Académico"
+                      folio: "05.1"
+                      titulo: "Verificación de reportes de asistencia en formato físico y digital"
+                      tipo: AUDITORIA
+                      centro_clave: CUCEI
+                      version_actual: 2
+                      etiqueta_semaforo: "Próximo a Vencer"
+                      permite_entrega: true
+                      permite_carga_evidencias: true
+                    observaciones_activas:
+                      - id: "0b222222-2222-4222-8222-222222222222"
+                        numero_secuencia: 2
+                        correlativo: "Observación #2"
+                        estado: NO_SOLVENTADA
+                        descripcion: "No se adjuntaron las firmas físicas del departamento de Ciencias Computacionales."
+                        version_origen: 1
+                        version_solventada: null
+                      - id: "0b333333-3333-4333-8333-333333333333"
+                        numero_secuencia: 3
+                        correlativo: "Observación #3"
+                        estado: PARCIALMENTE_SOLVENTADA
+                        descripcion: "Falta ajustar el rango de fechas en la pestaña 3 del Excel al periodo enero-marzo."
+                        version_origen: 2
+                        version_solventada: null
+                    observaciones_solventadas:
+                      - id: "0b111111-1111-4111-8111-111111111111"
+                        numero_secuencia: 1
+                        correlativo: "Observación #1"
+                        estado: SOLVENTADA
+                        descripcion: "Falta incluir la portada institucional firmada en las actas departamentales."
+                        version_origen: 1
+                        version_solventada: 2
+                    ultima_resolucion:
+                      version: 2
+                      estado_dictamen: DEVUELTA_CON_OBSERVACIONES
+                      comentario_dictamen: "Buen avance en la portada; restan las firmas de la observación #2 y el ajuste de fechas en la #3."
+                      autorizada_con_pendientes: false
+                      fecha_dictamen: "2026-10-12T22:30:00.000Z"
+                      dictaminado_por:
+                        id: u9999999-aaaa-4bbb-8ccc-999999999999
+                        nombre_completo: "Mtra. Elena Vázquez Morales"
+                    detalles_operacion:
+                      estado_actual: DEVUELTA
+                      periodo_ejecucion:
+                        inicio: "2026-01-15T00:00:00.000Z"
+                        fin: "2026-02-15T00:00:00.000Z"
+                      duracion_estimada_semanas: 5
+                      cierre_global_poa: "2026-12-31T23:59:59.000Z"
+                    buzon_borrador:
+                      evidencias:
+                        - id: f1111111-aaaa-4bbb-8ccc-111111111111
+                          nombre_archivo: firmas_computacionales_corregido.pdf
+                          peso_mb: 2.4
+                          url_descarga: "http://localhost:9000/silverback-evidencias/cucei/2026/sub-id/v3/firmas.pdf?X-Amz-Signature=mock"
+                      comentarios_entrega: null
+                    historial_versiones:
+                      - id: e2222222-aaaa-4bbb-8ccc-dddddddddddd
+                        version: 2
+                        estado_operativo: DEVUELTA
+                        estado_dictamen: DEVUELTA_CON_OBSERVACIONES
+                        etiqueta: "Devuelto con Observaciones (V2)"
+                        fecha: "2026-10-12T22:30:00.000Z"
+                        es_version_actual: true
+                        tiene_observaciones: true
+                        tiene_archivos_subidos: true
+                        autorizada_con_pendientes: false
+        "401":
+          "$ref": "#/components/responses/UnauthorizedError"
+        "403":
+          "$ref": "#/components/responses/ForbiddenMultiJefaError"
+        "404":
+          "$ref": "#/components/responses/NotFoundError"
+  "/api/v1/sub-actividades/{subActividadId}/historial":
+    get:
+      tags:
+        - "Subactividades (Ejecución y Evidencias)"
+      summary: "Historial ligero de versiones (habilitado para CONTRALOR y JEFA)"
+      description: |
+        Lista secuencial de versiones/entregas de la subactividad.
+        Fix de sprint: autoriza tanto GESTIONAR_TRABAJO_SUBACTIVIDADES como GESTIONAR_SUPERVISION_SUBACTIVIDADES e incluye tipo y bandera autorizada_con_pendientes.
+      operationId: SubactividadesEjecucionController_getHistorial
+      security:
+        - bearer: []
+      parameters:
+        - "$ref": "#/components/parameters/SubActividadIdParam"
+      responses:
+        "200":
+          description: "Lista histórica obtenida con éxito."
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/HistorialIndexResponseDto"
+              examples:
+                historial_3_versiones:
+                  summary: "Historial con 3 versiones"
+                  value:
+                    tipo: AUDITORIA
+                    data:
+                      - id_version: e3333333-aaaa-4bbb-8ccc-dddddddddddd
+                        numero_version: 3
+                        titulo_evento: "Aprobado con Salvedades"
+                        estado: CONCLUIDA
+                        estado_dictamen: APROBADA
+                        autorizada_con_pendientes: true
+                        fecha_evento: "2026-10-15T18:40:00.000Z"
+                      - id_version: e2222222-aaaa-4bbb-8ccc-dddddddddddd
+                        numero_version: 2
+                        titulo_evento: "Devuelto con Observaciones"
+                        estado: DEVUELTA
+                        estado_dictamen: DEVUELTA_CON_OBSERVACIONES
+                        autorizada_con_pendientes: false
+                        fecha_evento: "2026-10-12T22:30:00.000Z"
+                      - id_version: e1111111-aaaa-4bbb-8ccc-dddddddddddd
+                        numero_version: 1
+                        titulo_evento: "Devuelto con Observaciones"
+                        estado: DEVUELTA
+                        estado_dictamen: DEVUELTA_CON_OBSERVACIONES
+                        autorizada_con_pendientes: false
+                        fecha_evento: "2026-10-10T17:00:00.000Z"
+        "401":
+          "$ref": "#/components/responses/UnauthorizedError"
+        "403":
+          "$ref": "#/components/responses/ForbiddenMultiJefaError"
+        "404":
+          "$ref": "#/components/responses/NotFoundError"
+  "/api/v1/sub-actividades/{subActividadId}/versiones/{versionId}":
+    get:
+      tags:
+        - "Subactividades (Ejecución y Evidencias)"
+      summary: "Detalle inmutable de una versión histórica (habilitado para CONTRALOR y JEFA)"
+      description: |
+        Retorna la fotografía exacta de una entrega histórica en modo solo lectura.
+        Mejoras de sprint: habilita rol JEFA, devuelve tipo, actividad_folio, folio real de subactividad, estado_solvencia, version_origen, version_solventada por observación, comentario_dictamen, autorizada_con_pendientes, dictaminado_por y tipo_mime/permite_previsualizacion por evidencia.
+      operationId: SubactividadesEjecucionController_getVersionDetalle
+      security:
+        - bearer: []
+      parameters:
+        - "$ref": "#/components/parameters/SubActividadIdParam"
+        - "$ref": "#/components/parameters/VersionIdParam"
+      responses:
+        "200":
+          description: "Detalle inmutable de la versión histórica obtenido con éxito."
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/VersionDetalleResponseDto"
+              examples:
+                version_historica_v2_devuelta:
+                  summary: "Snapshot inmutable de V2 devuelta con badges de solvencia"
+                  value:
+                    actividad_folio: "05"
+                    actividad_titulo: "Control de Asistencias del Personal Académico"
+                    folio: "05.1"
+                    centro_clave: CUCEI
+                    titulo_subactividad: "Verificación de reportes de asistencia en formato físico y digital"
+                    tipo: AUDITORIA
+                    version_visualizada: 2
+                    es_version_actual: false
+                    fecha_envio_contralor: "2026-10-12T15:15:00.000Z"
+                    mensaje_envio: "Se adjuntan las actas corregidas con la portada institucional."
+                    evidencias:
+                      - id: f1111111-aaaa-4bbb-8ccc-000000000001
+                        nombre: actas_departamentales_v2.pdf
+                        peso_formateado: "1.4 MB"
+                        tipo_mime: application/pdf
+                        permite_previsualizacion: true
+                        fecha_subida: "2026-10-12T15:10:00.000Z"
+                    resolucion_estado: DEVUELTA
+                    estado_dictamen: DEVUELTA_CON_OBSERVACIONES
+                    autorizada_con_pendientes: false
+                    comentario_dictamen: "La portada quedó solventada; persisten las observaciones #2 y #3."
+                    fecha_dictamen: "2026-10-12T22:30:00.000Z"
+                    dictaminado_por:
+                      id: u9999999-aaaa-4bbb-8ccc-999999999999
+                      nombre_completo: "Mtra. Elena Vázquez Morales"
+                    observaciones:
+                      - id: "0b111111-1111-4111-8111-111111111111"
+                        numero: 1
+                        correlativo: "Observación #1"
+                        texto: "Falta incluir la portada institucional firmada en las actas departamentales."
+                        estado_solvencia: SOLVENTADA
+                        version_origen: 1
+                        version_solventada: 2
+                      - id: "0b222222-2222-4222-8222-222222222222"
+                        numero: 2
+                        correlativo: "Observación #2"
+                        texto: "No se adjuntaron las firmas físicas del departamento de Ciencias Computacionales."
+                        estado_solvencia: NO_SOLVENTADA
+                        version_origen: 1
+                        version_solventada: null
+                      - id: "0b333333-3333-4333-8333-333333333333"
+                        numero: 3
+                        correlativo: "Observación #3"
+                        texto: "Las fechas de corte en la pestaña 3 del Excel no coinciden con el calendario estipulado."
+                        estado_solvencia: PARCIALMENTE_SOLVENTADA
+                        version_origen: 2
+                        version_solventada: null
+        "401":
+          "$ref": "#/components/responses/UnauthorizedError"
+        "403":
+          "$ref": "#/components/responses/ForbiddenMultiJefaError"
+        "404":
+          "$ref": "#/components/responses/NotFoundError"
+  "/api/v1/sub-actividades/{subActividadId}/versiones/{versionId}/evidencias/{archivoId}/link-descarga":
+    get:
+      tags:
+        - "Subactividades (Ejecución y Evidencias)"
+      summary: "Generar URL efímera para descarga o previsualización inline (CONTRALOR y JEFA)"
+      description: |
+        Genera una Pre-Signed URL temporal (GET) hacia SeaweedFS/S3 con validación IDOR estricta.
+        - modo=attachment (default): fuerza descarga con Content-Disposition: attachment.
+        - modo=inline: firma Content-Disposition: inline + ResponseContentType con el MIME original para previsualizar PDFs directamente en el navegador.
+      operationId: SubactividadesEjecucionController_getLinkDescarga
+      security:
+        - bearer: []
+      parameters:
+        - "$ref": "#/components/parameters/SubActividadIdParam"
+        - "$ref": "#/components/parameters/VersionIdParam"
+        - "$ref": "#/components/parameters/ArchivoIdParam"
+        - name: modo
+          in: query
+          required: false
+          description: "Modo de entrega del archivo en el navegador (attachment fuerza descarga; inline habilita visor integrado para PDF)."
+          schema:
+            type: string
+            enum:
+              - attachment
+              - inline
+            default: attachment
+      responses:
+        "200":
+          description: "URL pre-firmada efímera generada con éxito."
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/LinkDescargaResponseDto"
+              examples:
+                modo_inline_pdf:
+                  summary: "Pre-Signed URL para previsualizar PDF en navegador"
+                  value:
+                    url_descarga_efimera: "http://localhost:9000/silverback-evidencias/cucei/2026/3fa85f64/v3/firmas_computacionales_corregido.pdf?response-content-disposition=inline&response-content-type=application%2Fpdf&X-Amz-Expires=300&X-Amz-Signature=mock"
+                    modo: inline
+                    expira_en_segundos: 300
+                modo_attachment:
+                  summary: "Pre-Signed URL para descarga directa"
+                  value:
+                    url_descarga_efimera: "http://localhost:9000/silverback-evidencias/cucei/2026/3fa85f64/v3/cedula_asistencias_v3.xlsx?response-content-disposition=attachment&X-Amz-Expires=300&X-Amz-Signature=mock"
+                    modo: attachment
+                    expira_en_segundos: 300
+        "401":
+          "$ref": "#/components/responses/UnauthorizedError"
+        "403":
+          "$ref": "#/components/responses/ForbiddenMultiJefaError"
+        "404":
+          "$ref": "#/components/responses/NotFoundError"
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    SubActividadIdParam:
+      name: subActividadId
+      in: path
+      required: true
+      description: "Identificador único (UUID v4) de la subactividad."
+      schema:
+        type: string
+        format: uuid
+        example: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+    VersionIdParam:
+      name: versionId
+      in: path
+      required: true
+      description: "Identificador único (UUID v4) de la entrega/versión."
+      schema:
+        type: string
+        format: uuid
+        example: e2222222-aaaa-4bbb-8ccc-dddddddddddd
+    ArchivoIdParam:
+      name: archivoId
+      in: path
+      required: true
+      description: "Identificador único (UUID v4) de la evidencia."
+      schema:
+        type: string
+        format: uuid
+        example: f1111111-aaaa-4bbb-8ccc-111111111111
+  responses:
+    UnauthorizedError:
+      description: "Token JWT ausente, inválido o expirado."
+      content:
+        "application/json":
+          schema:
+            "$ref": "#/components/schemas/HttpErrorDto"
+          example:
+            statusCode: 401
+            message: "No autorizado. Token ausente o inválido."
+            error: Unauthorized
+    ForbiddenMultiJefaError:
+      description: "Rol sin permisos o recurso fuera de la jurisdicción de la Jefa/Contralor (Protección IDOR)."
+      content:
+        "application/json":
+          schema:
+            "$ref": "#/components/schemas/HttpErrorDto"
+          examples:
+            otra_jefa_idor:
+              summary: "403 — Recurso perteneciente a otra Jefa (Multi-Jefa IDOR)"
+              value:
+                statusCode: 403
+                message: "Acceso denegado: La Jefatura no tiene jurisdicción sobre el Centro Universitario de esta sub-actividad."
+                violationCode: ACCESO_DENEGADO
+            rol_invalido:
+              summary: "403 — Contralor intentando dictaminar"
+              value:
+                statusCode: 403
+                message: "No cuentas con el permiso GESTIONAR_SUPERVISION_SUBACTIVIDADES para ejecutar esta acción."
+                violationCode: "ROL INVALIDO"
+    NotFoundError:
+      description: "Subactividad, entrega o evidencia no encontrada."
+      content:
+        "application/json":
+          schema:
+            "$ref": "#/components/schemas/HttpErrorDto"
+          example:
+            statusCode: 404
+            message: "Recurso SubActividad con identificador 3fa85f64-5717-4562-b3fc-2c963f66afa6 no encontrado."
+            error: "Not Found"
+    ConflictConcurrenciaError:
+      description: "La entrega ya fue dictaminada o no coincide con la versión activa en revisión."
+      content:
+        "application/json":
+          schema:
+            "$ref": "#/components/schemas/HttpErrorDto"
+          example:
+            statusCode: 409
+            message: "La entrega especificada ya fue dictaminada o no corresponde a la versión activa en revisión."
+            violationCode: CONFLICTO_CONCURRENCIA
+  schemas:
+    TipoSubActividad:
+      type: string
+      enum:
+        - AUDITORIA
+        - REVISION
+      description: "Determina si los hallazgos se etiquetan como Observaciones (AUDITORIA) o Recomendaciones (REVISION)."
+    EstadoSubActividad:
+      type: string
+      enum:
+        - SIN_EMPEZAR
+        - SOLICITADO
+        - EN_PROGRESO
+        - EN_REVISION
+        - DEVUELTA
+        - CONCLUIDA
+    EstadoDictamen:
+      type: string
+      enum:
+        - EN_REVISION
+        - DEVUELTA_CON_OBSERVACIONES
+        - APROBADA
+    EstadoSolvenciaEvaluacion:
+      type: string
+      enum:
+        - NO_SOLVENTADA
+        - PARCIALMENTE_SOLVENTADA
+        - SOLVENTADA
+      description: "Estados de solvencia válidos para observaciones/recomendaciones dictaminadas."
+    EstadoSolvenciaNueva:
+      type: string
+      enum:
+        - NO_SOLVENTADA
+        - PARCIALMENTE_SOLVENTADA
+      description: "Estados permitidos al crear una nueva observación/recomendación en el dictamen."
+    EstadoSemaforo:
+      type: string
+      enum:
+        - A_TIEMPO
+        - PRECAUCION
+        - CRITICO
+    CodigoDeViolacion:
+      type: string
+      enum:
+        - "ESTADO INVALIDO"
+        - "ROL INVALIDO"
+        - "DATOS INSUFICIENTES"
+        - "FECHA INVALIDA"
+        - ENTIDAD_REPETIDA
+        - ACCESO_DENEGADO
+        - ARCHIVO_INVALIDO
+        - ARCHIVO_NO_SUBIDO
+        - CONFLICTO_CONCURRENCIA
+        - CONFIRMACION_SALVEDADES_REQUERIDA
+    HttpErrorDto:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          example: 409
+        message:
+          type: string
+          example: "Existen 2 observaciones sin solventar por completo."
+        error:
+          type: string
+          nullable: true
+          example: Conflict
+        violationCode:
+          "$ref": "#/components/schemas/CodigoDeViolacion"
+        detalles:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: "Metadatos estructurados opcionales (ej. conteo de pendientes en 409 de salvedades)."
+      required:
+        - statusCode
+        - message
+    DictaminadorResumenDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre_completo:
+          type: string
+          example: "Mtra. Elena Vázquez Morales"
+      required:
+        - id
+        - nombre_completo
+    PeriodoEjecucionDto:
+      type: object
+      properties:
+        inicio:
+          type: string
+          format: date-time
+        fin:
+          type: string
+          format: date-time
+      required:
+        - inicio
+        - fin
+    ResumenObservacionesDto:
+      type: object
+      properties:
+        total:
+          type: integer
+          minimum: 0
+          example: 3
+        solventadas:
+          type: integer
+          minimum: 0
+          example: 1
+        parcialmente_solventadas:
+          type: integer
+          minimum: 0
+          example: 1
+        no_solventadas:
+          type: integer
+          minimum: 0
+          example: 1
+      required:
+        - total
+        - solventadas
+        - parcialmente_solventadas
+        - no_solventadas
+    EvidenciaSupervisionDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre_original:
+          type: string
+          example: firmas_computacionales_corregido.pdf
+        peso_bytes:
+          type: integer
+          example: 2516582
+        peso_mb:
+          type: number
+          example: 2.4
+        peso_formateado:
+          type: string
+          example: "2.4 MB"
+        tipo_mime:
+          type: string
+          example: application/pdf
+        permite_previsualizacion:
+          type: boolean
+          description: "True si el navegador puede renderizar el archivo inline (ej. application/pdf)."
+          example: true
+        fecha_subida:
+          type: string
+          format: date-time
+      required:
+        - id
+        - nombre_original
+        - peso_bytes
+        - peso_mb
+        - peso_formateado
+        - tipo_mime
+        - permite_previsualizacion
+        - fecha_subida
+    ObservacionSupervisionDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        numero_secuencia:
+          type: integer
+          minimum: 1
+          example: 2
+        correlativo:
+          type: string
+          description: "Etiqueta formateada según tipo (Observación #2 o Recomendación #2)."
+          example: "Observación #2"
+        descripcion:
+          type: string
+        estado_solvencia:
+          "$ref": "#/components/schemas/EstadoSolvenciaEvaluacion"
+        version_origen:
+          type: integer
+          minimum: 1
+          example: 1
+        version_solventada:
+          type: integer
+          minimum: 1
+          nullable: true
+          example: null
+        es_arrastrada:
+          type: boolean
+          description: "True si proviene de una versión dictaminada anterior (no eliminable)."
+      required:
+        - id
+        - numero_secuencia
+        - correlativo
+        - descripcion
+        - estado_solvencia
+        - version_origen
+        - version_solventada
+        - es_arrastrada
+    HistorialVersionDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+          example: 3
+        estado_operativo:
+          "$ref": "#/components/schemas/EstadoSubActividad"
+        estado_dictamen:
+          "$ref": "#/components/schemas/EstadoDictamen"
+        etiqueta:
+          type: string
+          example: "Devuelto con Observaciones (V2)"
+        fecha:
+          type: string
+          format: date-time
+        es_version_actual:
+          type: boolean
+        tiene_observaciones:
+          type: boolean
+        tiene_archivos_subidos:
+          type: boolean
+        autorizada_con_pendientes:
+          type: boolean
+      required:
+        - id
+        - version
+        - estado_operativo
+        - estado_dictamen
+        - etiqueta
+        - fecha
+        - es_version_actual
+        - tiene_observaciones
+        - tiene_archivos_subidos
+        - autorizada_con_pendientes
+    MetaCabeceraSupervisionDto:
+      type: object
+      properties:
+        actividad_id:
+          type: string
+          format: uuid
+        actividad_folio:
+          type: string
+          example: "05"
+        actividad_titulo:
+          type: string
+        folio:
+          type: string
+          example: "05.1"
+        titulo:
+          type: string
+        tipo:
+          "$ref": "#/components/schemas/TipoSubActividad"
+        centro_clave:
+          type: string
+          example: CUCEI
+        version_actual:
+          type: integer
+          minimum: 0
+          example: 3
+        estado_actual:
+          "$ref": "#/components/schemas/EstadoSubActividad"
+        semaforo:
+          "$ref": "#/components/schemas/EstadoSemaforo"
+        etiqueta_semaforo:
+          type: string
+          example: "Próximo a Vencer"
+        permite_dictamen:
+          type: boolean
+          description: "True solo si estado_actual === EN_REVISION y POA === AUTORIZADO."
+        es_rezago:
+          type: boolean
+      required:
+        - actividad_id
+        - actividad_folio
+        - actividad_titulo
+        - folio
+        - titulo
+        - tipo
+        - centro_clave
+        - version_actual
+        - estado_actual
+        - semaforo
+        - etiqueta_semaforo
+        - permite_dictamen
+        - es_rezago
+    InformacionPlantelSupervisionDto:
+      type: object
+      properties:
+        centro_id:
+          type: string
+          format: uuid
+        centro_clave:
+          type: string
+          example: CUCEI
+        centro_nombre:
+          type: string
+        contralor_nombre:
+          type: string
+        periodo_ejecucion:
+          "$ref": "#/components/schemas/PeriodoEjecucionDto"
+        duracion_estimada_semanas:
+          type: integer
+          minimum: 1
+        cierre_global_poa:
+          type: string
+          format: date-time
+      required:
+        - centro_id
+        - centro_clave
+        - centro_nombre
+        - contralor_nombre
+        - periodo_ejecucion
+        - duracion_estimada_semanas
+        - cierre_global_poa
+    EntregaSupervisionActualDto:
+      type: object
+      nullable: true
+      description: "Null cuando la subactividad nunca ha recibido una entrega del Contralor."
+      properties:
+        entrega_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        estado_dictamen:
+          "$ref": "#/components/schemas/EstadoDictamen"
+        fecha_envio:
+          type: string
+          format: date-time
+        fecha_dictamen:
+          type: string
+          format: date-time
+          nullable: true
+        comentarios_entrega:
+          type: string
+          nullable: true
+        comentario_dictamen:
+          type: string
+          nullable: true
+        autorizada_con_pendientes:
+          type: boolean
+        dictaminado_por:
+          nullable: true
+          allOf:
+            - "$ref": "#/components/schemas/DictaminadorResumenDto"
+        evidencias:
+          type: array
+          items:
+            "$ref": "#/components/schemas/EvidenciaSupervisionDto"
+      required:
+        - entrega_id
+        - version
+        - estado_dictamen
+        - fecha_envio
+        - fecha_dictamen
+        - comentarios_entrega
+        - comentario_dictamen
+        - autorizada_con_pendientes
+        - dictaminado_por
+        - evidencias
+    VistaSupervisionResponseDto:
+      type: object
+      properties:
+        meta_cabecera:
+          "$ref": "#/components/schemas/MetaCabeceraSupervisionDto"
+        informacion_plantel:
+          "$ref": "#/components/schemas/InformacionPlantelSupervisionDto"
+        entrega_actual:
+          "$ref": "#/components/schemas/EntregaSupervisionActualDto"
+        observaciones_para_evaluar:
+          type: array
+          description: "Listado acumulativo completo ordenado por numero_secuencia (incluye solventadas previas para soporte de reapertura)."
+          items:
+            "$ref": "#/components/schemas/ObservacionSupervisionDto"
+        siguiente_numero_secuencia:
+          type: integer
+          minimum: 1
+          description: "Número correlativo que corresponde a la próxima nueva observación/recomendación."
+          example: 4
+        resumen_observaciones:
+          "$ref": "#/components/schemas/ResumenObservacionesDto"
+        historial_versiones:
+          type: array
+          items:
+            "$ref": "#/components/schemas/HistorialVersionDto"
+      required:
+        - meta_cabecera
+        - informacion_plantel
+        - entrega_actual
+        - observaciones_para_evaluar
+        - siguiente_numero_secuencia
+        - resumen_observaciones
+        - historial_versiones
+    EvaluacionObservacionArrastradaDto:
+      type: object
+      properties:
+        numero_secuencia:
+          type: integer
+          minimum: 1
+          description: "Correlativo inmutable de la observación/recomendación arrastrada."
+        descripcion:
+          type: string
+          minLength: 5
+          maxLength: 2000
+          description: "Redacción o comentario de seguimiento vigente para esta versión."
+        estado_solvencia:
+          "$ref": "#/components/schemas/EstadoSolvenciaEvaluacion"
+      required:
+        - numero_secuencia
+        - descripcion
+        - estado_solvencia
+    NuevaObservacionDictamenDto:
+      type: object
+      properties:
+        descripcion:
+          type: string
+          minLength: 5
+          maxLength: 2000
+          description: "Descripción detallada de la nueva observación o recomendación."
+        estado_solvencia:
+          "$ref": "#/components/schemas/EstadoSolvenciaNueva"
+          default: NO_SOLVENTADA
+      required:
+        - descripcion
+        - estado_solvencia
+    DictaminarDevolucionRequestDto:
+      type: object
+      properties:
+        entrega_id:
+          type: string
+          format: uuid
+          description: "UUID de la entrega activa EN_REVISION (optimistic locking)."
+        comentario_dictamen:
+          type: string
+          maxLength: 2000
+          nullable: true
+          description: "Comentario general opcional de la Jefatura dirigido al Contralor."
+        observaciones_arrastradas:
+          type: array
+          default: []
+          description: "Evaluación completa de todas las observaciones arrastradas (vacío solo si es la primera devolución)."
+          items:
+            "$ref": "#/components/schemas/EvaluacionObservacionArrastradaDto"
+        nuevas_observaciones:
+          type: array
+          default: []
+          description: "Nuevas observaciones/recomendaciones añadidas en esta versión (el backend asigna numero_secuencia consecutivo)."
+          items:
+            "$ref": "#/components/schemas/NuevaObservacionDictamenDto"
+      required:
+        - entrega_id
+    DictaminarAutorizacionRequestDto:
+      type: object
+      properties:
+        entrega_id:
+          type: string
+          format: uuid
+          description: "UUID de la entrega activa EN_REVISION (optimistic locking)."
+        forzar_autorizacion_con_pendientes:
+          type: boolean
+          default: false
+          description: "Debe ser true para confirmar explícitamente el cierre cuando existan hallazgos abiertos."
+        comentario_dictamen:
+          type: string
+          maxLength: 2000
+          nullable: true
+          description: "Opcional en cierre limpio; OBLIGATORIO (min 15 caracteres) cuando forzar_autorizacion_con_pendientes es true."
+        observaciones_arrastradas:
+          type: array
+          default: []
+          description: "Calificación final de todas las observaciones arrastradas de versiones anteriores."
+          items:
+            "$ref": "#/components/schemas/EvaluacionObservacionArrastradaDto"
+        nuevas_observaciones:
+          type: array
+          default: []
+          description: "Opcional: hallazgos adicionales registrados durante un cierre con salvedades."
+          items:
+            "$ref": "#/components/schemas/NuevaObservacionDictamenDto"
+      required:
+        - entrega_id
+    DictamenDevolucionResponseDto:
+      type: object
+      properties:
+        sub_actividad_id:
+          type: string
+          format: uuid
+        entrega_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        tipo:
+          "$ref": "#/components/schemas/TipoSubActividad"
+        estado_anterior:
+          "$ref": "#/components/schemas/EstadoSubActividad"
+        estado_nuevo:
+          "$ref": "#/components/schemas/EstadoSubActividad"
+        estado_dictamen:
+          "$ref": "#/components/schemas/EstadoDictamen"
+        comentario_dictamen:
+          type: string
+          nullable: true
+        fecha_dictamen:
+          type: string
+          format: date-time
+        dictaminado_por:
+          "$ref": "#/components/schemas/DictaminadorResumenDto"
+        resumen_observaciones:
+          "$ref": "#/components/schemas/ResumenObservacionesDto"
+        observaciones:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ObservacionSupervisionDto"
+        mensaje:
+          type: string
+      required:
+        - sub_actividad_id
+        - entrega_id
+        - version
+        - tipo
+        - estado_anterior
+        - estado_nuevo
+        - estado_dictamen
+        - comentario_dictamen
+        - fecha_dictamen
+        - dictaminado_por
+        - resumen_observaciones
+        - observaciones
+        - mensaje
+    DictamenAutorizacionResponseDto:
+      type: object
+      properties:
+        sub_actividad_id:
+          type: string
+          format: uuid
+        entrega_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        tipo:
+          "$ref": "#/components/schemas/TipoSubActividad"
+        estado_anterior:
+          "$ref": "#/components/schemas/EstadoSubActividad"
+        estado_nuevo:
+          "$ref": "#/components/schemas/EstadoSubActividad"
+        estado_dictamen:
+          "$ref": "#/components/schemas/EstadoDictamen"
+        autorizada_con_pendientes:
+          type: boolean
+        comentario_dictamen:
+          type: string
+          nullable: true
+        fecha_dictamen:
+          type: string
+          format: date-time
+        dictaminado_por:
+          "$ref": "#/components/schemas/DictaminadorResumenDto"
+        porcentaje_global_actividad:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: "Nuevo porcentaje global recalculado de la Actividad padre."
+          example: 100.0
+        resumen_observaciones:
+          "$ref": "#/components/schemas/ResumenObservacionesDto"
+        observaciones:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ObservacionSupervisionDto"
+        mensaje:
+          type: string
+      required:
+        - sub_actividad_id
+        - entrega_id
+        - version
+        - tipo
+        - estado_anterior
+        - estado_nuevo
+        - estado_dictamen
+        - autorizada_con_pendientes
+        - comentario_dictamen
+        - fecha_dictamen
+        - dictaminado_por
+        - porcentaje_global_actividad
+        - resumen_observaciones
+        - observaciones
+        - mensaje
+    MetaCabeceraDto:
+      type: object
+      properties:
+        actividad_id:
+          type: string
+          format: uuid
+        actividad_folio:
+          type: string
+          example: "05"
+        actividad_titulo:
+          type: string
+        folio:
+          type: string
+          example: "05.1"
+        titulo:
+          type: string
+        tipo:
+          "$ref": "#/components/schemas/TipoSubActividad"
+        centro_clave:
+          type: string
+          example: CUCEI
+        version_actual:
+          type: integer
+          minimum: 0
+        etiqueta_semaforo:
+          type: string
+        permite_entrega:
+          type: boolean
+        permite_carga_evidencias:
+          type: boolean
+      required:
+        - actividad_id
+        - actividad_folio
+        - actividad_titulo
+        - folio
+        - titulo
+        - tipo
+        - centro_clave
+        - version_actual
+        - etiqueta_semaforo
+        - permite_entrega
+        - permite_carga_evidencias
+    ObservacionActivaDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        numero_secuencia:
+          type: integer
+          minimum: 1
+        correlativo:
+          type: string
+          example: "Observación #2"
+        estado:
+          "$ref": "#/components/schemas/EstadoSolvenciaEvaluacion"
+        descripcion:
+          type: string
+        version_origen:
+          type: integer
+          minimum: 1
+        version_solventada:
+          type: integer
+          minimum: 1
+          nullable: true
+      required:
+        - id
+        - numero_secuencia
+        - correlativo
+        - estado
+        - descripcion
+        - version_origen
+        - version_solventada
+    UltimaResolucionResumenDto:
+      type: object
+      nullable: true
+      description: "Resumen del último dictamen emitido por Jefatura (null si aún no existe ningún dictamen)."
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        estado_dictamen:
+          "$ref": "#/components/schemas/EstadoDictamen"
+        comentario_dictamen:
+          type: string
+          nullable: true
+        autorizada_con_pendientes:
+          type: boolean
+        fecha_dictamen:
+          type: string
+          format: date-time
+          nullable: true
+        dictaminado_por:
+          nullable: true
+          allOf:
+            - "$ref": "#/components/schemas/DictaminadorResumenDto"
+      required:
+        - version
+        - estado_dictamen
+        - comentario_dictamen
+        - autorizada_con_pendientes
+        - fecha_dictamen
+        - dictaminado_por
+    DetallesOperacionDto:
+      type: object
+      properties:
+        estado_actual:
+          "$ref": "#/components/schemas/EstadoSubActividad"
+        periodo_ejecucion:
+          "$ref": "#/components/schemas/PeriodoEjecucionDto"
+        duracion_estimada_semanas:
+          type: integer
+          minimum: 1
+        cierre_global_poa:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - estado_actual
+        - periodo_ejecucion
+        - duracion_estimada_semanas
+        - cierre_global_poa
+    EvidenciaBorradorDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre_archivo:
+          type: string
+        peso_mb:
+          type: number
+        url_descarga:
+          type: string
+          format: uri
+      required:
+        - id
+        - nombre_archivo
+        - peso_mb
+        - url_descarga
+    BuzonBorradorDto:
+      type: object
+      properties:
+        evidencias:
+          type: array
+          items:
+            "$ref": "#/components/schemas/EvidenciaBorradorDto"
+        comentarios_entrega:
+          type: string
+          nullable: true
+      required:
+        - evidencias
+        - comentarios_entrega
+    VistaEntregaResponseDto:
+      type: object
+      properties:
+        meta_cabecera:
+          "$ref": "#/components/schemas/MetaCabeceraDto"
+        observaciones_activas:
+          type: array
+          description: "Hallazgos en estado NO_SOLVENTADA o PARCIALMENTE_SOLVENTADA."
+          items:
+            "$ref": "#/components/schemas/ObservacionActivaDto"
+        observaciones_solventadas:
+          type: array
+          description: "Hallazgos en estado SOLVENTADA para el bloque desplegable verde."
+          items:
+            "$ref": "#/components/schemas/ObservacionActivaDto"
+        ultima_resolucion:
+          "$ref": "#/components/schemas/UltimaResolucionResumenDto"
+        detalles_operacion:
+          "$ref": "#/components/schemas/DetallesOperacionDto"
+        buzon_borrador:
+          "$ref": "#/components/schemas/BuzonBorradorDto"
+        historial_versiones:
+          type: array
+          items:
+            "$ref": "#/components/schemas/HistorialVersionDto"
+      required:
+        - meta_cabecera
+        - observaciones_activas
+        - observaciones_solventadas
+        - ultima_resolucion
+        - detalles_operacion
+        - buzon_borrador
+        - historial_versiones
+    HistorialIndexItemDto:
+      type: object
+      properties:
+        id_version:
+          type: string
+          format: uuid
+        numero_version:
+          type: integer
+          minimum: 1
+        titulo_evento:
+          type: string
+        estado:
+          "$ref": "#/components/schemas/EstadoSubActividad"
+        estado_dictamen:
+          "$ref": "#/components/schemas/EstadoDictamen"
+        autorizada_con_pendientes:
+          type: boolean
+        fecha_evento:
+          type: string
+          format: date-time
+      required:
+        - id_version
+        - numero_version
+        - titulo_evento
+        - estado
+        - estado_dictamen
+        - autorizada_con_pendientes
+        - fecha_evento
+    HistorialIndexResponseDto:
+      type: object
+      properties:
+        tipo:
+          "$ref": "#/components/schemas/TipoSubActividad"
+        data:
+          type: array
+          items:
+            "$ref": "#/components/schemas/HistorialIndexItemDto"
+      required:
+        - tipo
+        - data
+    EvidenciaVersionDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+        peso_formateado:
+          type: string
+        tipo_mime:
+          type: string
+        permite_previsualizacion:
+          type: boolean
+        fecha_subida:
+          type: string
+          format: date-time
+      required:
+        - id
+        - nombre
+        - peso_formateado
+        - tipo_mime
+        - permite_previsualizacion
+        - fecha_subida
+    ObservacionVersionDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        numero:
+          type: integer
+          minimum: 1
+        correlativo:
+          type: string
+          example: "Observación #1"
+        texto:
+          type: string
+        estado_solvencia:
+          "$ref": "#/components/schemas/EstadoSolvenciaEvaluacion"
+        version_origen:
+          type: integer
+          minimum: 1
+        version_solventada:
+          type: integer
+          minimum: 1
+          nullable: true
+      required:
+        - id
+        - numero
+        - correlativo
+        - texto
+        - estado_solvencia
+        - version_origen
+        - version_solventada
+    VersionDetalleResponseDto:
+      type: object
+      properties:
+        actividad_folio:
+          type: string
+        actividad_titulo:
+          type: string
+        folio:
+          type: string
+        centro_clave:
+          type: string
+        titulo_subactividad:
+          type: string
+        tipo:
+          "$ref": "#/components/schemas/TipoSubActividad"
+        version_visualizada:
+          type: integer
+          minimum: 1
+        es_version_actual:
+          type: boolean
+        fecha_envio_contralor:
+          type: string
+          format: date-time
+        mensaje_envio:
+          type: string
+          nullable: true
+        evidencias:
+          type: array
+          items:
+            "$ref": "#/components/schemas/EvidenciaVersionDto"
+        resolucion_estado:
+          nullable: true
+          allOf:
+            - "$ref": "#/components/schemas/EstadoSubActividad"
+        estado_dictamen:
+          "$ref": "#/components/schemas/EstadoDictamen"
+        autorizada_con_pendientes:
+          type: boolean
+        comentario_dictamen:
+          type: string
+          nullable: true
+        fecha_dictamen:
+          type: string
+          format: date-time
+          nullable: true
+        dictaminado_por:
+          nullable: true
+          allOf:
+            - "$ref": "#/components/schemas/DictaminadorResumenDto"
+        observaciones:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ObservacionVersionDto"
+      required:
+        - actividad_folio
+        - actividad_titulo
+        - folio
+        - centro_clave
+        - titulo_subactividad
+        - tipo
+        - version_visualizada
+        - es_version_actual
+        - fecha_envio_contralor
+        - mensaje_envio
+        - evidencias
+        - resolucion_estado
+        - estado_dictamen
+        - autorizada_con_pendientes
+        - comentario_dictamen
+        - fecha_dictamen
+        - dictaminado_por
+        - observaciones
+    LinkDescargaResponseDto:
+      type: object
+      properties:
+        url_descarga_efimera:
+          type: string
+          format: uri
+        modo:
+          type: string
+          enum:
+            - attachment
+            - inline
+        expira_en_segundos:
+          type: integer
+          example: 300
+      required:
+        - url_descarga_efimera
+        - modo
+        - expira_en_segundos

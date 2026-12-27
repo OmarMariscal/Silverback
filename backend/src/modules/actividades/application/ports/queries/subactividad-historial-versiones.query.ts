@@ -17,4 +17,5 @@ export interface SubActividadLinkDescargaQuery {
   subActividadId: string;
   versionId: string;
   archivoId: string;
+  modo?: 'attachment' | 'inline';
 }

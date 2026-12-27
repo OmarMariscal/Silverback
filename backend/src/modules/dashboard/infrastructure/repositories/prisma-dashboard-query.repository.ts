@@ -95,16 +95,18 @@ export class PrismaDashboardQueryRepository implements IDashboardQueryRepository
    * Consulta global de todas las actividades del año en curso.
    */
   public async obtenerKpisJefa(query: GetKpisDashboardQuery) {
+    const { usuarioActualId } = query;
     const anioActual = new Date().getFullYear();
 
-    // 1. Consulta global (Sin filtrar por contralor)
+    // 1. Consulta filtrada por los centros asignados a la Jefa actual
     const subactividadesRaw = await this.prisma.subActividad.findMany({
       where: {
         actividad: {
           poa: {
-            anio_fiscal: anioActual, 
-          }
-        }
+            contralor: { jefa: { usuario_id: usuarioActualId } },
+            anio_fiscal: anioActual,
+          },
+        },
       },
       select: this.selectKpiPayload
     });
@@ -128,13 +130,19 @@ export class PrismaDashboardQueryRepository implements IDashboardQueryRepository
    * DASHBOARD DE REZAGO (VISTA GLOBAL)
    * Agrupa los atrasos, por lo que es vital traer el nombre y clave del centro.
    */
-  public async obtenerCentrosConRezago() {
-    // 1. Consulta para todas las actividades que NO estén concluidas
+  public async obtenerCentrosConRezago(query: GetKpisDashboardQuery) {
+    const { usuarioActualId } = query;
+    // 1. Consulta para actividades NO concluidas de los centros asignados a la Jefa actual
     const subactividadesRaw = await this.prisma.subActividad.findMany({
       where: {
         estado_operativo: {
-          not: 'CONCLUIDA' 
-        }
+          not: 'CONCLUIDA',
+        },
+        actividad: {
+          poa: {
+            contralor: { jefa: { usuario_id: usuarioActualId } },
+          },
+        },
       },
       select: this.selectKpiPayload
     });

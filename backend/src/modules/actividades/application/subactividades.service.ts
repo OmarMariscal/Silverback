@@ -9,6 +9,7 @@ import { ACTIVIDAD_REPOSITORY_TOKEN } from '@domain/actividad/actividad.reposito
 import { EstadosActividades } from '@domain/actividad/estados-actividades.enum';
 import { EstadosArchivoEvidencia } from '@domain/actividad/estados-archivo-evidencia.enum';
 import { SubactividadEntity } from '@domain/actividad/subactividad.entity';
+import { TipoSubActividad } from '@domain/actividad/tipos-de-actividades.enum';
 import type { ISubactividadRepository } from '@domain/actividad/subactividad.repository.interface';
 import { SUBACTIVIDAD_REPOSITORY_TOKEN } from '@domain/actividad/subactividad.repository.interface';
 import { CodigoDeViolacion } from '@domain/codigos/codigo-violado.enum';
@@ -680,14 +681,21 @@ export class SubactividadesService {
   /**
    * Mapea EstadosDictamen a etiqueta española para el historial de versiones.
    */
-  private mapearEtiquetaDictamen(estadoDictamen: string, version?: number): string {
+  private mapearEtiquetaDictamen(
+    estadoDictamen: string,
+    version?: number,
+    tipo?: TipoSubActividad,
+    autorizadaConPendientes?: boolean,
+  ): string {
     switch (estadoDictamen) {
       case 'EN_REVISION':
         return version && version > 1 ? `Enviado a Revisión (V${version})` : 'Enviado a Revisión';
       case 'DEVUELTA_CON_OBSERVACIONES':
-        return 'Devuelto con Observaciones';
+        return tipo === TipoSubActividad.REVISION
+          ? 'Devuelto con Recomendaciones'
+          : 'Devuelto con Observaciones';
       case 'APROBADA':
-        return 'Aprobado';
+        return autorizadaConPendientes ? 'Aprobado con Salvedades' : 'Aprobado';
       default:
         return estadoDictamen;
     }
@@ -775,20 +783,58 @@ export class SubactividadesService {
       }),
     );
 
-    // 7. Mapear observaciones activas (última entrega DEVUELTA_CON_OBSERVACIONES)
+    // 7. Mapear observaciones activas y solventadas (última entrega dictaminada)
+    const prefijoCorrelativo =
+      vistaRaw.tipo === TipoSubActividad.REVISION
+        ? 'Recomendación'
+        : 'Observación';
+
     const observacionesActivas = vistaRaw.observacionesActivas.map((obs) => ({
       id: obs.id,
-      correlativo: `Observación #${obs.numero_secuencia}`,
+      numero_secuencia: obs.numero_secuencia,
+      correlativo: `${prefijoCorrelativo} #${obs.numero_secuencia}`,
       estado: obs.estado_solvencia,
       descripcion: obs.descripcion,
+      version_origen: obs.version_origen,
+      version_solventada: obs.version_solventada,
     }));
+
+    const observacionesSolventadas = vistaRaw.observacionesSolventadas.map(
+      (obs) => ({
+        id: obs.id,
+        numero_secuencia: obs.numero_secuencia,
+        correlativo: `${prefijoCorrelativo} #${obs.numero_secuencia}`,
+        estado: obs.estado_solvencia,
+        descripcion: obs.descripcion,
+        version_origen: obs.version_origen,
+        version_solventada: obs.version_solventada,
+      }),
+    );
+
+    const ultimaResolucion = vistaRaw.ultimaResolucion
+      ? {
+          version: vistaRaw.ultimaResolucion.version,
+          estado_dictamen: vistaRaw.ultimaResolucion.estado_dictamen,
+          comentario_dictamen: vistaRaw.ultimaResolucion.comentario_dictamen,
+          autorizada_con_pendientes:
+            vistaRaw.ultimaResolucion.autorizada_con_pendientes,
+          fecha_dictamen: vistaRaw.ultimaResolucion.fecha_dictamen
+            ? vistaRaw.ultimaResolucion.fecha_dictamen.toISOString()
+            : null,
+          dictaminado_por: vistaRaw.ultimaResolucion.dictaminado_por,
+        }
+      : null;
 
     // 8. Mapear historial de versiones
     const ultimaVersion = vistaRaw.historialVersiones[0]?.version ?? 0;
     const historialVersiones = vistaRaw.historialVersiones.map((v) => ({
       id: v.id,
       estado_operativo: this.mapearEstadoOperativoDesdeEntrega(v.estado_dictamen),
-      etiqueta: this.mapearEtiquetaDictamen(v.estado_dictamen, v.version),
+      etiqueta: this.mapearEtiquetaDictamen(
+        v.estado_dictamen,
+        v.version,
+        vistaRaw.tipo,
+      ),
       fecha: (v.fecha_dictamen ?? v.fecha_envio).toISOString(),
       es_version_actual: v.version === ultimaVersion,
       tiene_observaciones: v.total_observaciones > 0,
@@ -798,8 +844,12 @@ export class SubactividadesService {
     // 9. Ensamblar respuesta
     return {
       meta_cabecera: {
+        actividad_id: vistaRaw.actividadId,
+        actividad_folio: vistaRaw.actividadFolio,
+        actividad_titulo: vistaRaw.actividadTitulo,
         folio: vistaRaw.folio,
         titulo: vistaRaw.titulo,
+        tipo: vistaRaw.tipo,
         centro_clave: vistaRaw.centroClave,
         version_actual: subActividad.getUltimaVersionEntrega(),
         etiqueta_semaforo: etiquetaSemaforo,
@@ -807,6 +857,8 @@ export class SubactividadesService {
         permite_carga_evidencias: permiteEntrega,
       },
       observaciones_activas: observacionesActivas,
+      observaciones_solventadas: observacionesSolventadas,
+      ultima_resolucion: ultimaResolucion,
       detalles_operacion: {
         estado_actual: estadoActual,
         periodo_ejecucion: {
@@ -846,18 +898,26 @@ export class SubactividadesService {
       usuarioActual.usuario_id,
     );
 
+    const tipo = subActividad.getTipo();
     const entregas =
       await this.subActividadQueryRepository.obtenerHistorialVersiones(subActividadId);
 
     const data = entregas.map((e) => ({
       id_version: e.id,
       numero_version: e.version,
-      titulo_evento: this.mapearEtiquetaDictamen(e.estado_dictamen),
+      titulo_evento: this.mapearEtiquetaDictamen(
+        e.estado_dictamen,
+        e.version,
+        tipo,
+        e.autorizada_con_pendientes,
+      ),
       estado: this.mapearEstadoOperativoDesdeEntrega(e.estado_dictamen),
+      estado_dictamen: e.estado_dictamen,
+      autorizada_con_pendientes: e.autorizada_con_pendientes,
       fecha_evento: (e.fecha_dictamen ?? e.fecha_envio).toISOString(),
     }));
 
-    return { data };
+    return { tipo, data };
   }
 
   async getVersionDetalle(
@@ -902,20 +962,35 @@ export class SubactividadesService {
         id: ev.id,
         nombre: ev.nombre_original,
         peso_formateado: `${pesoMb} MB`,
+        tipo_mime: ev.tipo_mime,
+        permite_previsualizacion:
+          ev.tipo_mime.trim().toLowerCase() === 'application/pdf',
         fecha_subida: ev.fecha_creacion.toISOString(),
       };
     });
 
+    const prefijoCorrelativo =
+      detalle.tipo === TipoSubActividad.REVISION
+        ? 'Recomendación'
+        : 'Observación';
+
     const observaciones = detalle.observaciones.map((obs) => ({
       id: obs.id,
       numero: obs.numero_secuencia,
+      correlativo: `${prefijoCorrelativo} #${obs.numero_secuencia}`,
       texto: obs.descripcion,
+      estado_solvencia: obs.estado_solvencia,
+      version_origen: obs.version_origen,
+      version_solventada: obs.version_solventada,
     }));
 
     return {
+      actividad_folio: detalle.actividad_folio,
+      actividad_titulo: detalle.actividad_titulo,
       folio: detalle.folio,
       centro_clave: detalle.centroClave,
       titulo_subactividad: detalle.titulo,
+      tipo: detalle.tipo,
       version_visualizada: detalle.version,
       es_version_actual: detalle.version === ultimaVersion,
       fecha_envio_contralor: detalle.fecha_envio.toISOString(),
@@ -924,9 +999,13 @@ export class SubactividadesService {
       resolucion_estado: detalle.estado_dictamen
         ? this.mapearEstadoOperativoDesdeEntrega(detalle.estado_dictamen)
         : null,
+      estado_dictamen: detalle.estado_dictamen,
+      autorizada_con_pendientes: detalle.autorizada_con_pendientes,
+      comentario_dictamen: detalle.comentario_dictamen,
       fecha_dictamen: detalle.fecha_dictamen
         ? detalle.fecha_dictamen.toISOString()
         : null,
+      dictaminado_por: detalle.dictaminado_por,
       observaciones,
     };
   }
@@ -966,11 +1045,22 @@ export class SubactividadesService {
       );
     }
 
+    const modo: 'attachment' | 'inline' =
+      query.modo === 'inline' ? 'inline' : 'attachment';
+    const expiraEnSegundos = 300;
+
     const url = await this.storagePort.generarUrlPreFirmadaDescarga({
       objectKey: archivo.s3_key,
       nombreDescarga: archivo.nombre_original,
+      forzarDescarga: modo === 'attachment',
+      tipoMime: archivo.tipo_mime,
+      expiraEnSegundos,
     });
 
-    return { url_descarga_efimera: url };
+    return {
+      url_descarga_efimera: url,
+      modo,
+      expira_en_segundos: expiraEnSegundos,
+    };
   }
 }

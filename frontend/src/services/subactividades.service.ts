@@ -17,9 +17,14 @@ import type {
   EnviarSubActividadRevisionResponse,
   HistorialVersionesResponse,
   DetalleVersionHistoricaResponse,
-  LinkDescargaEvidenciaResponse,
   SolicitarOficioResponse,
 } from '@/types/subactividades-api';
+import type {
+  LinkDescargaContratoDto,
+  LinkDescargaModoApi,
+  VersionDetalleContratoDto,
+  VistaEntregaContratoDto,
+} from '@/types/subactividades-supervision-api';
 
 // =========================================================================
 // DATOS MOCK DE RESERVA (Basados en el Sprint Planning oficial)
@@ -27,6 +32,9 @@ import type {
 // =========================================================================
 const MOCK_VISTA_ENTREGA: VistaEntregaSubActividadResponse = {
   meta_cabecera: {
+    actividad_id: 'a1b2c3d4-1111-4222-8333-444455556666',
+    actividad_folio: '05',
+    actividad_titulo: 'Control de Asistencias del Personal Académico',
     folio: '05.1',
     titulo: 'Verificación de reportes de asistencia en formato físico y digital',
     centro_clave: 'CUCEI',
@@ -39,19 +47,49 @@ const MOCK_VISTA_ENTREGA: VistaEntregaSubActividadResponse = {
   observaciones_activas: [
     {
       id: 'obs-uuid-1',
+      numero_secuencia: 2,
       correlativo: 'Observación #2',
       estado: 'NO_SOLVENTADA',
       descripcion:
         'No se adjuntaron las firmas físicas del departamento de Ciencias Computacionales. Las actas carecen de validez sin la firma del coordinador correspondiente.',
+      version_origen: 1,
+      version_solventada: null,
     },
     {
       id: 'obs-uuid-2',
+      numero_secuencia: 3,
       correlativo: 'Observación #3',
       estado: 'PARCIALMENTE_SOLVENTADA',
       descripcion:
         'Se subieron los documentos correctos, pero las fechas de corte en la pestaña 3 del Excel no coinciden con el calendario estipulado. Se requiere ajustar el rango al periodo enero-marzo.',
+      version_origen: 2,
+      version_solventada: null,
     },
   ],
+  observaciones_solventadas: [
+    {
+      id: 'obs-uuid-0',
+      numero_secuencia: 1,
+      correlativo: 'Observación #1',
+      estado: 'SOLVENTADA',
+      descripcion:
+        'Falta incluir la portada institucional firmada en las actas departamentales.',
+      version_origen: 1,
+      version_solventada: 2,
+    },
+  ],
+  ultima_resolucion: {
+    version: 2,
+    estado_dictamen: 'DEVUELTA_CON_OBSERVACIONES',
+    comentario_dictamen:
+      'Buen avance en la portada; restan las firmas de la observación #2 y el ajuste de fechas en la #3.',
+    autorizada_con_pendientes: false,
+    fecha_dictamen: '2026-10-12T22:30:00.000Z',
+    dictaminado_por: {
+      id: 'u9999999-aaaa-4bbb-8ccc-999999999999',
+      nombre_completo: 'Mtra. Elena Vázquez Morales',
+    },
+  },
   detalles_operacion: {
     estado_actual: 'DEVUELTA',
     periodo_ejecucion: {
@@ -59,7 +97,7 @@ const MOCK_VISTA_ENTREGA: VistaEntregaSubActividadResponse = {
       fin: '2026-02-15T00:00:00Z',
     },
     duracion_estimada_semanas: 4,
-    cierre_global_poa: '2026-11-12T00:00:00Z',
+    cierre_global_poa: '2026-12-31T23:59:59Z',
   },
   buzon_borrador: {
     evidencias: [
@@ -102,9 +140,12 @@ const MOCK_VISTA_ENTREGA: VistaEntregaSubActividadResponse = {
 };
 
 const MOCK_VERSION_HISTORICA_1: DetalleVersionHistoricaResponse = {
+  actividad_folio: '05',
+  actividad_titulo: 'Control de Asistencias del Personal Académico',
   folio: '05.1',
   centro_clave: 'CUCEI',
   titulo_subactividad: 'Verificación de reportes de asistencia en formato físico y digital',
+  tipo: 'AUDITORIA',
   version_visualizada: 1,
   es_version_actual: false,
   fecha_envio_contralor: '2026-10-08T12:00:00Z',
@@ -115,33 +156,56 @@ const MOCK_VERSION_HISTORICA_1: DetalleVersionHistoricaResponse = {
       id: 'file-uuid-001',
       nombre: 'actas_departamentales_v1.pdf',
       peso_formateado: '1.2 MB',
+      tipo_mime: 'application/pdf',
+      permite_previsualizacion: true,
       fecha_subida: '2026-10-08T11:55:00Z',
     },
     {
       id: 'file-uuid-002',
       nombre: 'asistencias_trimestre_1.xlsx',
       peso_formateado: '450 KB',
+      tipo_mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      permite_previsualizacion: false,
       fecha_subida: '2026-10-08T11:58:00Z',
     },
   ],
   resolucion_estado: 'DEVUELTA',
+  estado_dictamen: 'DEVUELTA_CON_OBSERVACIONES',
+  autorizada_con_pendientes: false,
+  comentario_dictamen: 'Favor de atender las observaciones señaladas para la siguiente entrega.',
   fecha_dictamen: '2026-10-10T11:00:00Z',
+  dictaminado_por: {
+    id: 'u9999999-aaaa-4bbb-8ccc-999999999999',
+    nombre_completo: 'Mtra. Elena Vázquez Morales',
+  },
   observaciones: [
     {
       id: 'obs-v1-1',
       numero: 1,
+      correlativo: 'Observación #1',
       texto: 'Falta incluir la portada institucional en las actas departamentales.',
+      estado_solvencia: 'NO_SOLVENTADA',
+      version_origen: 1,
+      version_solventada: null,
     },
     {
       id: 'obs-v1-2',
       numero: 2,
+      correlativo: 'Observación #2',
       texto:
         'No se adjuntaron las firmas físicas del departamento de Ciencias Computacionales. Las actas carecen de validez sin la firma del coordinador correspondiente.',
+      estado_solvencia: 'NO_SOLVENTADA',
+      version_origen: 1,
+      version_solventada: null,
     },
     {
       id: 'obs-v1-3',
       numero: 3,
+      correlativo: 'Observación #3',
       texto: 'Las fechas de corte en la pestaña 3 del Excel no coinciden con el calendario estipulado.',
+      estado_solvencia: 'PARCIALMENTE_SOLVENTADA',
+      version_origen: 1,
+      version_solventada: null,
     },
   ],
 };
@@ -164,12 +228,28 @@ export const subactividadesService = {
       );
       return response.data;
     } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 403) {
+        throw error;
+      }
       console.warn(
         `[subactividadesService] API no disponible para /vista-entrega de ${subActividadId}. Usando mock de desarrollo.`,
         error,
       );
       return MOCK_VISTA_ENTREGA;
     }
+  },
+
+  /**
+   * 1.1 GET /api/v1/sub-actividades/:subActividadId/vista-entrega (Contract-First estricto)
+   * Llamada tipada directo contra el contrato generado de OpenAPI (Stoplight Prism / NestJS).
+   */
+  getVistaEntrega: async (
+    subActividadId: string,
+  ): Promise<VistaEntregaContratoDto> => {
+    const response = await api.get<VistaEntregaContratoDto>(
+      `/sub-actividades/${subActividadId}/vista-entrega`,
+    );
+    return response.data;
   },
 
   /**
@@ -331,17 +411,23 @@ export const subactividadesService = {
       );
       return response.data;
     } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 403) {
+        throw error;
+      }
       console.warn(
         `[subactividadesService] API no disponible para /historial. Usando mock.`,
         error,
       );
       return {
+        tipo: 'AUDITORIA',
         data: [
           {
             id_version: 'hist-uuid-3',
             numero_version: 3,
             titulo_evento: 'Devuelto con Observaciones',
             estado: 'DEVUELTA',
+            estado_dictamen: 'DEVUELTA_CON_OBSERVACIONES',
+            autorizada_con_pendientes: false,
             fecha_evento: '2026-10-14T16:30:00Z',
           },
           {
@@ -349,6 +435,8 @@ export const subactividadesService = {
             numero_version: 2,
             titulo_evento: 'Enviado a Revisión (V2)',
             estado: 'EN_REVISION',
+            estado_dictamen: 'EN_REVISION',
+            autorizada_con_pendientes: false,
             fecha_evento: '2026-10-12T09:15:00Z',
           },
           {
@@ -356,6 +444,8 @@ export const subactividadesService = {
             numero_version: 1,
             titulo_evento: 'Devuelto con Observaciones (V1)',
             estado: 'DEVUELTA',
+            estado_dictamen: 'DEVUELTA_CON_OBSERVACIONES',
+            autorizada_con_pendientes: false,
             fecha_evento: '2026-10-10T11:00:00Z',
           },
         ],
@@ -377,6 +467,9 @@ export const subactividadesService = {
       );
       return response.data;
     } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 403) {
+        throw error;
+      }
       console.warn(
         `[subactividadesService] API no disponible para /versiones/${versionId}. Usando mock de versión histórica.`,
         error,
@@ -386,28 +479,66 @@ export const subactividadesService = {
   },
 
   /**
+   * 8.1 GET /api/v1/sub-actividades/:subActividadId/versiones/:versionId (Contract-First estricto)
+   * Consulta el snapshot inmutable tipado estrictamente con el contrato generado de OpenAPI.
+   */
+  getVersionDetalle: async (
+    subActividadId: string,
+    versionId: string,
+  ): Promise<VersionDetalleContratoDto> => {
+    const response = await api.get<VersionDetalleContratoDto>(
+      `/sub-actividades/${subActividadId}/versiones/${versionId}`,
+    );
+    return response.data;
+  },
+
+  /**
    * 9. GET /api/v1/sub-actividades/:subActividadId/versiones/:versionId/evidencias/:archivoId/link-descarga
-   * Obtiene una URL firmada GET temporal para descargar un archivo de evidencia archivado en S3.
+   * Obtiene una URL firmada GET temporal para descargar (?modo=attachment) o previsualizar (?modo=inline) desde S3/SeaweedFS.
    */
   obtenerLinkDescargaEvidencia: async (
     subActividadId: string,
     versionId: string,
     archivoId: string,
-  ): Promise<LinkDescargaEvidenciaResponse> => {
+    modo: LinkDescargaModoApi = 'attachment',
+  ): Promise<LinkDescargaContratoDto> => {
     try {
-      const response = await api.get<LinkDescargaEvidenciaResponse>(
+      const response = await api.get<LinkDescargaContratoDto>(
         `/sub-actividades/${subActividadId}/versiones/${versionId}/evidencias/${archivoId}/link-descarga`,
+        { params: { modo } },
       );
       return response.data;
     } catch (error) {
+      if (axios.isAxiosError(error) && error.response) {
+        throw error;
+      }
       console.warn(
         `[subactividadesService] API no disponible para /link-descarga. Retornando enlace mock.`,
         error,
       );
       return {
         url_descarga_efimera: '#descarga-mock',
+        modo,
+        expira_en_segundos: 300,
       };
     }
+  },
+
+  /**
+   * Alias semántico para descarga o previsualización inline de evidencias (Sprint 3).
+   */
+  getLinkEvidencia: async (
+    subActividadId: string,
+    versionId: string,
+    archivoId: string,
+    modo: LinkDescargaModoApi = 'attachment',
+  ): Promise<LinkDescargaContratoDto> => {
+    return subactividadesService.obtenerLinkDescargaEvidencia(
+      subActividadId,
+      versionId,
+      archivoId,
+      modo,
+    );
   },
 
   /**

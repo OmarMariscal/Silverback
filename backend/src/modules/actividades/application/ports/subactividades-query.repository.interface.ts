@@ -1,4 +1,5 @@
 import { PaginacionMetadata } from '@core/common/dto/response/paginacion-metadata';
+import { TipoSubActividad } from '@domain/actividad/tipos-de-actividades.enum';
 import { FiltrosDirectorio } from './filtros/subactividaddirectorio.filtro.interface';
 import { PaginacionParams } from './filtros/paginacion-params.filtro.interface';
 import { FiltrosSupervision } from './filtros/subactividad-supervision.filtro.interface';
@@ -104,8 +105,12 @@ export interface ISubactividadesQueryRepository {
 
 /** [TASK-04] Payload completo para armar la vista de entrega */
 export interface VistaEntregaRaw {
+  actividadId: string;
+  actividadFolio: string;
+  actividadTitulo: string;
   folio: string;
   titulo: string;
+  tipo: TipoSubActividad;
   centroClave: string;
   fechaInicio: Date;
   fechaTermino: Date;
@@ -124,7 +129,28 @@ export interface VistaEntregaRaw {
     numero_secuencia: number;
     descripcion: string;
     estado_solvencia: string;
+    version_origen: number;
+    version_solventada: number | null;
   }[];
+  observacionesSolventadas: {
+    id: string;
+    numero_secuencia: number;
+    descripcion: string;
+    estado_solvencia: string;
+    version_origen: number;
+    version_solventada: number | null;
+  }[];
+  ultimaResolucion: {
+    version: number;
+    estado_dictamen: string;
+    comentario_dictamen: string | null;
+    autorizada_con_pendientes: boolean;
+    fecha_dictamen: Date | null;
+    dictaminado_por: {
+      id: string;
+      nombre_completo: string;
+    } | null;
+  } | null;
   historialVersiones: {
     id: string;
     version: number;
@@ -141,30 +167,44 @@ export interface HistorialVersionRaw {
   id: string;
   version: number;
   estado_dictamen: string;
+  autorizada_con_pendientes: boolean;
   fecha_envio: Date;
   fecha_dictamen: Date | null;
 }
 
 /** [TASK-06] Detalle pesado de una versión */
 export interface VersionDetalleRaw {
+  actividad_folio: string;
+  actividad_titulo: string;
   folio: string;
   titulo: string;
+  tipo: TipoSubActividad;
   centroClave: string;
   version: number;
   estado_dictamen: string;
+  autorizada_con_pendientes: boolean;
   comentarios_entrega: string | null;
+  comentario_dictamen: string | null;
   fecha_envio: Date;
   fecha_dictamen: Date | null;
+  dictaminado_por: {
+    id: string;
+    nombre_completo: string;
+  } | null;
   evidencias: {
     id: string;
     nombre_original: string;
     peso_bytes: number;
+    tipo_mime: string;
     fecha_creacion: Date;
   }[];
   observaciones: {
     id: string;
     numero_secuencia: number;
     descripcion: string;
+    estado_solvencia: string;
+    version_origen: number;
+    version_solventada: number | null;
   }[];
 }
 
@@ -173,4 +213,5 @@ export interface ArchivoVersionRaw {
   id: string;
   nombre_original: string;
   s3_key: string;
+  tipo_mime: string;
 }

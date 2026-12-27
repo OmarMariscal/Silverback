@@ -50,14 +50,25 @@ export class DominioExceptionFilter implements ExceptionFilter {
         exception.codigoViolado === CodigoDeViolacion.ROL_INVALIDO ||
         exception.codigoViolado === CodigoDeViolacion.ACCESO_DENEGADO;
 
+      const esViolacionConflicto =
+        exception.codigoViolado === CodigoDeViolacion.CONFLICTO_CONCURRENCIA ||
+        exception.codigoViolado ===
+          CodigoDeViolacion.CONFIRMACION_SALVEDADES_REQUERIDA;
+
       const status = esViolacionAutorizacion
         ? HttpStatus.FORBIDDEN
-        : HttpStatus.BAD_REQUEST;
+        : esViolacionConflicto
+          ? HttpStatus.CONFLICT
+          : HttpStatus.BAD_REQUEST;
 
       return response.status(status).json({
         statusCode: status,
         message: exception.message,
+        ...(esViolacionConflicto ? { error: 'Conflict' } : {}),
         violationCode: exception.codigoViolado,
+        ...(exception.detalles !== undefined
+          ? { detalles: exception.detalles }
+          : {}),
       });
     }
   }

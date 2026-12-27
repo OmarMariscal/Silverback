@@ -10,6 +10,7 @@ import type {
   EstadoSolvenciaAPI,
   TipoSubActividadAPI,
 } from './subactividades-api';
+import type { ObservacionSolventadaUI } from './subactividades-supervision-contratos';
 
 // ==========================================
 // 1. CONSTANTES Y REGLAS DE NEGOCIO EN UI
@@ -52,6 +53,9 @@ export interface SemáforoSubActividadUI {
 }
 
 export interface CabeceraSubActividadProps {
+  actividadId?: string;
+  actividadFolio?: string;
+  actividadTitulo?: string;
   folio: string; // Ej: "05.1"
   titulo: string; // Ej: "Verificación de reportes de asistencia..."
   centroClave: string; // Ej: "CUCEI"
@@ -69,14 +73,27 @@ export interface BannerAvisoHistoricoProps {
   onVolverAVersionActual: () => void;
 }
 
-// --- C. Observaciones Versión Actual (US_01) ---
+// --- C. Observaciones Versión Actual (US_01 / US_07) ---
 export interface ObservacionActivaUI {
   id: string;
-  correlativo: string; // Ej: "Observación #2"
+  numeroSecuencia?: number;
+  correlativo: string; // Ej: "Observación #2" o "Recomendación #2"
   descripcion: string; // Texto emitido por la Jefatura
   estadoSolvencia: EstadoSolvenciaAPI; // "NO_SOLVENTADA" | "PARCIALMENTE_SOLVENTADA" | ...
   estadoSolvenciaEtiqueta: string; // Ej: "No Solventada" o "Parcialmente Solventada"
   colorBadge: 'red' | 'amber' | 'emerald' | 'slate';
+  versionOrigen?: number;
+  versionSolventada?: number | null;
+}
+
+export interface UltimaResolucionUI {
+  version: number;
+  estadoDictamen: EstadoDictamenAPI;
+  estadoDictamenTexto: string;
+  comentarioDictamen: string | null;
+  autorizadaConPendientes: boolean;
+  fechaDictamenTexto: string | null;
+  dictaminadoPorNombre: string | null;
 }
 
 export interface PanelObservacionesActivasProps {
@@ -152,13 +169,14 @@ export interface NodoLineaTiempoHistorialUI {
   idVersion: string; // UUID de la entrega
   numeroVersion: number; // 1, 2, 3...
   tituloEvento: string; // Ej: "Devuelto con Observaciones", "Enviado a Revisión (V2)"
-  fechaTexto: string; // Ej: "14 Oct 2026, 16:30 hrs"
+  fechaTexto: string; // Ej: "14/10/2026, 10:30 hrs"
   esVersionActual: boolean; // Si es la última versión activa
   estaSeleccionadaEnVista: boolean; // Si es la versión que el usuario está consultando en este momento
   estadoDictamen?: EstadoDictamenAPI | EstadoSubActividadAPI;
   colorPunto: 'red' | 'indigo' | 'emerald' | 'slate';
   tieneObservaciones?: boolean;
   tieneEvidencias?: boolean;
+  autorizadaConPendientes?: boolean;
   onClickSeleccionarVersion: (idVersion: string) => void;
 }
 
@@ -166,29 +184,53 @@ export interface PanelHistorialVersionesProps {
   nodos: NodoLineaTiempoHistorialUI[];
 }
 
-// --- G. Consulta Inmutable de Versión Histórica (US_03) ---
+// --- G. Consulta Inmutable de Versión Histórica (US_03 / US_07) ---
 export interface EvidenciaHistoricaItemUI {
   id: string;
   nombre: string;
   pesoFormateado: string; // Ej: "1.2 MB"
-  fechaSubidaTexto: string; // Ej: "Subido 08 Oct 2026"
+  fechaSubidaTexto: string; // Ej: "Subido el 08/10/2026"
   tipoIcono: 'pdf' | 'excel' | 'word' | 'generico';
+  tipoMime?: string;
+  permitePrevisualizacion?: boolean;
+  estaCargandoPreview?: boolean;
   estaDescargando: boolean;
+  onPrevisualizar?: () => void | Promise<void>;
   onDescargar: () => void | Promise<void>;
 }
 
 export interface ObservacionHistoricaItemUI {
   id: string;
   numero: number;
+  correlativo: string; // "Observación #1" | "Recomendación #1"
+  correlativoCorto: string; // "Obs #1" | "Rec #1"
   texto: string;
+  estadoSolvencia?: EstadoSolvenciaAPI;
+  estadoSolvenciaEtiqueta?: string;
+  colorBadge?: 'red' | 'amber' | 'emerald' | 'slate';
+  versionOrigen?: number;
+  versionSolventada?: number | null;
 }
 
 export interface PanelVersionHistoricaDetalleProps {
+  actividadFolio?: string;
+  actividadTitulo?: string;
+  folioSubactividad?: string;
+  centroClave?: string;
+  tituloSubactividad?: string;
+  tipoActividad?: TipoSubActividadAPI;
+  tipoEtiqueta?: string;
   versionNumero: number;
+  esVersionActual?: boolean;
   fechaEnvioTexto: string;
   comentarioEnvioContralor?: string | null;
   evidencias: EvidenciaHistoricaItemUI[];
-  resolucionJefaturaTexto: string; // Ej: "Devuelta al Contralor", "Aprobada"
+  resolucionJefaturaTexto: string; // Ej: "Devuelta al Contralor", "Aprobada por Jefatura"
+  estadoDictamen?: EstadoDictamenAPI;
+  autorizadaConPendientes?: boolean;
+  comentarioDictamen?: string | null;
+  dictaminadoPorId?: string | null;
+  dictaminadoPorNombre?: string | null;
   fechaDictamenTexto?: string | null;
   observacionesHistoricas: ObservacionHistoricaItemUI[];
 }
@@ -201,6 +243,7 @@ export interface SubActividadEntregaViewModel {
   // Identificadores de ruta
   subActividadId: string;
   versionHistoricaSeleccionadaId: string | null; // null si se ve la actual
+  tipoActividad: TipoSubActividadAPI;
 
   // Estados de carga
   estaCargandoVista: boolean;
@@ -211,6 +254,8 @@ export interface SubActividadEntregaViewModel {
   cabecera: CabeceraSubActividadProps;
   detallesOperacion: DetallesOperacionUI;
   observacionesActivas: ObservacionActivaUI[];
+  observacionesSolventadas: ObservacionSolventadaUI[];
+  ultimaResolucion: UltimaResolucionUI | null;
   buzon: BuzonEvidenciasProps;
   historialNodos: NodoLineaTiempoHistorialUI[];
 

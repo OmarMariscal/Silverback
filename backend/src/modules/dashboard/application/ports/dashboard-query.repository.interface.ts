@@ -14,5 +14,5 @@ export interface IDashboardQueryRepository {
   
   obtenerKpisJefa(query: GetKpisDashboardQuery): Promise<DashboardJefaResult>;
   
-  obtenerCentrosConRezago(): Promise<RezagoDataResult>;
+  obtenerCentrosConRezago(query: GetKpisDashboardQuery): Promise<RezagoDataResult>;
 }

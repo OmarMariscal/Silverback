@@ -123,7 +123,7 @@ export class SubActividadResponseMapper {
     if (estado === EstadosActividades.DEVUELTA) {
       const esAuditoria = tipo === 'AUDITORIA';
       const plural = esAuditoria ? 'observaciones' : 'recomendaciones';
-      const singular = esAuditoria ? 'observación' : 'revisión';
+      const singular = esAuditoria ? 'observación' : 'recomendación';
 
       return `Devuelto con ${conteo} ${conteo === 1 ? singular : plural}`;
     }
@@ -171,13 +171,15 @@ export class SubActividadResponseMapper {
   private static generarEtiquetaEstado(
     estado: EstadosActividades,
     cantidad: number,
+    tipo?: string,
   ): string {
     // Convierte "EN_PROGRESO" a "En progreso"
     const estadoCapitalizado =
       estado.charAt(0) + estado.slice(1).toLowerCase().replace('_', ' ');
 
     if (estado === EstadosActividades.DEVUELTA && cantidad > 0) {
-      return `${estadoCapitalizado} (${cantidad} Obs)`;
+      const sufijo = tipo === 'REVISION' ? 'Rec' : 'Obs';
+      return `${estadoCapitalizado} (${cantidad} ${sufijo})`;
     }
 
     return estadoCapitalizado;
@@ -239,6 +241,7 @@ export class SubActividadResponseMapper {
           etiqueta: this.generarEtiquetaEstado(
             raw.codigo_estado,
             raw.cantidad_observaciones,
+            raw.tipo,
           ),
         },
 

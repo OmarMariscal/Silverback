@@ -41,7 +41,7 @@ export class EvidenciaEntity {
   }
 
   public getPesoMb(): number {
-    return (Math.round(this.pesoBytes / (1024 * 1024)) * 100) / 100;
+    return Math.round((this.pesoBytes / (1024 * 1024)) * 100) / 100;
   }
 
   public getTipoMime(): string {

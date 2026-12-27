@@ -83,6 +83,20 @@ services:
     networks:
       - silverback_network
 
+  api_mock:
+    image: stoplight/prism:5
+    container_name: silverback_api_mock
+    ports:
+      - "4010:4010"
+    command: >
+      mock -h 0.0.0.0 -p 4010 --no-multiprocess --cors /docs/${MOCK_OPENAPI_SPEC:-sprints/03-supervision-jefa/openapi.yaml}
+    volumes:
+      - ./docs:/docs:ro
+    networks:
+      - silverback_network
+    profiles:
+      - mock
+
 volumes:
   pgdata_dev:
   s3_data_dev:

@@ -130,6 +130,7 @@ describe('SubactividadesEjecucionController', () => {
         subActividadId: 'subactividad-uuid-1',
         versionId: 'version-uuid-1',
         archivoId: 'archivo-uuid-1',
+        modo: 'attachment',
       });
       expect(result).toBe(mockLink);
     });

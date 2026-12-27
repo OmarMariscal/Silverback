@@ -1,9 +1,25 @@
 'use client';
 
-import type { PanelVersionHistoricaDetalleProps } from '@/types/subactividades-contratos';
+import type {
+  PanelVersionHistoricaDetalleProps,
+  ObservacionHistoricaItemUI,
+} from '@/types/subactividades-contratos';
 
 interface VistaHistorialProps {
   detalle: PanelVersionHistoricaDetalleProps;
+}
+
+type ColorBadgeSolvencia = NonNullable<ObservacionHistoricaItemUI['colorBadge']>;
+
+const CLASE_BADGE_SOLVENCIA: Record<ColorBadgeSolvencia, string> = {
+  red: 'bg-red-100 text-red-700 border-red-200',
+  amber: 'bg-amber-100 text-amber-800 border-amber-200',
+  emerald: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+  slate: 'bg-slate-100 text-slate-700 border-slate-200',
+};
+
+function obtenerClaseBadge(colorBadge?: ObservacionHistoricaItemUI['colorBadge']): string {
+  return CLASE_BADGE_SOLVENCIA[colorBadge ?? 'slate'] ?? CLASE_BADGE_SOLVENCIA.slate;
 }
 
 function IconoArchivo({ nombre }: { nombre: string }) {
@@ -65,7 +81,6 @@ export default function VistaHistorial({ detalle }: VistaHistorialProps) {
                     className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 disabled:cursor-wait disabled:border-indigo-100 disabled:bg-indigo-50 disabled:text-indigo-600"
                   >
                     {archivo.estaDescargando ? (
-                      /* Spinner circular animado mientras descarga */
                       <svg
                         className="h-4 w-4 animate-spin"
                         fill="none"
@@ -87,7 +102,6 @@ export default function VistaHistorial({ detalle }: VistaHistorialProps) {
                         />
                       </svg>
                     ) : (
-                      /* Ícono clásico de descarga (flecha hacia abajo + bandeja) */
                       <svg
                         className="h-4 w-4"
                         fill="none"
@@ -121,7 +135,20 @@ export default function VistaHistorial({ detalle }: VistaHistorialProps) {
             Resolución de Jefatura: {detalle.resolucionJefaturaTexto}
           </h2>
           {detalle.fechaDictamenTexto && (
-            <p className="mt-1 text-sm text-slate-500">Dictaminado el {detalle.fechaDictamenTexto}</p>
+            <p className="mt-1 text-sm text-slate-500">
+              Dictaminado el {detalle.fechaDictamenTexto}
+            </p>
+          )}
+          {detalle.comentarioDictamen && (
+            <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-950">
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-800">
+                Comentario de Jefatura
+                {detalle.dictaminadoPorNombre ? ` · ${detalle.dictaminadoPorNombre}` : ''}
+              </p>
+              <p className="mt-1.5 whitespace-pre-wrap leading-relaxed">
+                {detalle.comentarioDictamen}
+              </p>
+            </div>
           )}
         </div>
 
@@ -129,9 +156,20 @@ export default function VistaHistorial({ detalle }: VistaHistorialProps) {
           <ul className="space-y-3">
             {detalle.observacionesHistoricas.map((obs) => (
               <li key={obs.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <span className="inline-block rounded border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-bold text-slate-700">
-                  Observación #{obs.numero}
-                </span>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                      <span className="rounded border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-black text-slate-800">
+                        {obs.correlativoCorto}
+                      </span>
+                      <span className="text-[11px] font-medium text-slate-500">
+                        Origen: V{obs.versionOrigen}
+                      </span>
+                    </div>
+                  <span
+                    className={`rounded-md border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${obtenerClaseBadge(obs.colorBadge)}`}>
+                    {obs.estadoSolvenciaEtiqueta ?? 'Sin estado'}
+                  </span>
+                </div>
                 <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
                   {obs.texto}
                 </p>
