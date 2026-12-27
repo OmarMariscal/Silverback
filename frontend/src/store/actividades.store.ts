@@ -11,7 +11,7 @@ import type {
   ActividadesDirectorioFiltros,
   CentroUI,
 } from '@/types/actividades-contratos';
-import { obtenerRolActivo } from '@/services/api';
+import { useLayoutStore } from '@/store/layout.store';
 import { adaptarCentrosUI, adaptarDirectorioActividadesUI, adaptarResumenActividadUI } from '@/services/actividades.adapter';
 
 const filtrosIniciales: ActividadesDirectorioFiltros = {
@@ -79,7 +79,7 @@ export const useActividadesStore = create<ActividadesState>((set, get) => ({
       sort_by: filtros.ordenarPor,
       order: 'desc',
       ...(filtros.busqueda ? { search: filtros.busqueda } : {}),
-      ...(obtenerRolActivo() === 'JEFA' && filtros.centroUuid ? { centro_uuid: filtros.centroUuid } : {}),
+      ...(useLayoutStore.getState().rolUsuario === 'JEFA' && filtros.centroUuid ? { centro_uuid: filtros.centroUuid } : {}),
       ...(filtros.tipoActividad ? { tipo_actividad: filtros.tipoActividad as ActividadesDirectorioQuery['tipo_actividad'] } : {}),
       ...(filtros.estadoFlujo ? { estado_flujo: filtros.estadoFlujo as ActividadesDirectorioQuery['estado_flujo'] } : {}),
       ...(filtros.semaforo ? { semaforo: filtros.semaforo as ActividadesDirectorioQuery['semaforo'] } : {}),

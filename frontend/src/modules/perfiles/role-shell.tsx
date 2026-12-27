@@ -16,7 +16,6 @@ import { useLayoutStore } from '@/store/layout.store';
 import { ROLES_USUARIO, type RolUsuario } from '@/types/roles';
 
 const ETIQUETAS_ROL: Record<RolUsuario, string> = {
-  ADMIN: 'Administrador',
   JEFA: 'Jefatura',
   CONTRALOR_GENERAL: 'Contraloría General',
   CONTRALOR: 'Contralor',
