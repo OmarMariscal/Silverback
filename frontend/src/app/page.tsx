@@ -2,16 +2,37 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useLayoutStore } from '@/store/layout.store';
-import { resolveDefaultModulePath } from '@/modules/perfiles/role-menu';
+import { resolverRutaInicioUsuario } from '@/modules/perfiles/role-menu';
+import { useAuthStore } from '@/store/auth.store';
 
 export default function RootPage() {
   const router = useRouter();
-  const rolUsuario = useLayoutStore((state) => state.rolUsuario);
+  const usuario = useAuthStore((state) => state.usuario);
+  const estadoHidratacion = useAuthStore((state) => state.estadoHidratacion);
+  const hidratarSesion = useAuthStore((state) => state.hidratarSesion);
 
   useEffect(() => {
-    router.replace(resolveDefaultModulePath(rolUsuario));
-  }, [router, rolUsuario]);
+    if (estadoHidratacion === 'idle') {
+      void hidratarSesion();
+    }
+  }, [estadoHidratacion, hidratarSesion]);
 
-  return <p className="p-8 text-sm text-slate-500">Abriendo el espacio de trabajo...</p>;
+  useEffect(() => {
+    if (estadoHidratacion === 'autenticado' && usuario) {
+      router.replace(resolverRutaInicioUsuario(usuario));
+    } else if (estadoHidratacion === 'no_autenticado') {
+      router.replace('/login');
+    }
+  }, [estadoHidratacion, usuario, router]);
+
+  return (
+    <div className="flex h-full items-center justify-center bg-slate-50 p-8">
+      <div role="status" aria-live="polite" className="flex flex-col items-center gap-3">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600" />
+        <p className="text-sm font-medium text-slate-500">
+          Abriendo tu espacio de trabajo...
+        </p>
+      </div>
+    </div>
+  );
 }

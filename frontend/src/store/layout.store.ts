@@ -1,11 +1,10 @@
 // frontend/src/store/layout.store.ts
-// Este archivo define el store global para la gestión del layout de la aplicación,
-// incluyendo el título de la pantalla actual e información del usuario autenticado.
+// Store global de presentación del layout (título de pantalla y metadatos visuales del usuario).
+// Se sincroniza automáticamente desde `auth.store.ts` tras hidratar la sesión real vía GET /auth/me.
 
 import { create } from 'zustand';
-import type { RolUsuario } from '../types/roles';
-import { normalizarRolUsuario } from '../types/roles';
-import { authService, type UsuarioSesion } from '../services/auth.service';
+import type { UsuarioSesionUI } from '@/types/auth-contratos';
+import { normalizarRolUsuario, type RolUsuario } from '@/types/roles';
 
 export const MAPA_ROLES: Record<RolUsuario, string> = {
   JEFA: 'Jefa de Auditoría',
@@ -21,7 +20,7 @@ export const MAPA_ROLES: Record<RolUsuario, string> = {
  */
 export const formatearCargoUsuario = (
   rol: RolUsuario,
-  centroClave?: string | null
+  centroClave?: string | null,
 ): string => {
   const rolLegible = MAPA_ROLES[rol] || rol;
   if (centroClave && rol !== 'JEFA' && rol !== 'CONTRALOR_GENERAL') {
@@ -34,34 +33,46 @@ interface SincronizarUsuarioParams {
   nombre?: string;
   rol?: RolUsuario | string;
   centroClave?: string | null;
+  correo?: string;
   avatarUrl?: string;
 }
 
 interface LayoutState {
-  // --- ESTADO GLOBAL ---
   tituloPantallaActual: string;
   nombreUsuario: string;
   cargoUsuario: string;
+  correoUsuario: string;
+  rolEtiqueta: string;
   rolUsuario: RolUsuario;
-  centroClave?: string | null;
+  centroClave: string | null;
   urlImagenPerfil?: string;
 
   setTituloPantalla: (titulo: string) => void;
-  setUsuarioSesion: (nombre: string, rol: string, centroClave?: string | null, avatarUrl?: string) => void;
-  actualizarCentroUsuario: (centroClave: string) => void;
+  setUsuarioSesion: (
+    nombre: string,
+    rol: string,
+    centroClave?: string | null,
+    avatarUrl?: string,
+  ) => void;
+  actualizarCentroUsuario: (centroClave: string | null) => void;
   sincronizarUsuarioSesion: (params?: SincronizarUsuarioParams) => void;
+  sincronizarDesdeAuth: (usuario: UsuarioSesionUI | null) => void;
+  resetearLayout: () => void;
 }
 
-// Estado inicial limpio antes de hidratar la sesión real en FE-BFF-02
-const sesionInicial: UsuarioSesion = authService.obtenerUsuarioSesion('CONTRALOR');
+const ESTADO_INICIAL_LAYOUT = {
+  tituloPantallaActual: 'Plan Operativo Anual 2026',
+  nombreUsuario: '',
+  cargoUsuario: '',
+  correoUsuario: '',
+  rolEtiqueta: '',
+  rolUsuario: 'CONTRALOR' as RolUsuario,
+  centroClave: null as string | null,
+  urlImagenPerfil: undefined as string | undefined,
+};
 
 export const useLayoutStore = create<LayoutState>((set, get) => ({
-  tituloPantallaActual: 'Plan Operativo Anual 2026',
-  nombreUsuario: sesionInicial.nombre_completo,
-  cargoUsuario: formatearCargoUsuario(sesionInicial.rol, sesionInicial.centro_clave),
-  rolUsuario: sesionInicial.rol,
-  centroClave: sesionInicial.centro_clave,
-  urlImagenPerfil: sesionInicial.avatar_url,
+  ...ESTADO_INICIAL_LAYOUT,
 
   setTituloPantalla: (titulo: string) => set({ tituloPantallaActual: titulo }),
 
@@ -71,48 +82,66 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       throw new Error(`Rol de usuario no reconocido: ${rol}`);
     }
 
-    const cargoFinal = formatearCargoUsuario(rolNormalizado, centroClave);
-
     set({
       nombreUsuario: nombre,
-      cargoUsuario: cargoFinal,
+      cargoUsuario: formatearCargoUsuario(rolNormalizado, centroClave),
       rolUsuario: rolNormalizado,
+      rolEtiqueta: MAPA_ROLES[rolNormalizado],
       centroClave: centroClave ?? null,
       urlImagenPerfil: avatarUrl,
     });
   },
 
-  actualizarCentroUsuario: (nuevoCentroClave: string) => {
+  actualizarCentroUsuario: (nuevoCentroClave: string | null) => {
     const { rolUsuario } = get();
-    const cargoFinal = formatearCargoUsuario(rolUsuario, nuevoCentroClave);
-
     set({
       centroClave: nuevoCentroClave,
-      cargoUsuario: cargoFinal,
+      cargoUsuario: formatearCargoUsuario(rolUsuario, nuevoCentroClave),
     });
   },
 
   sincronizarUsuarioSesion: (params) => {
-    const rolActual = get().rolUsuario;
+    const estadoActual = get();
     const rolDeterminado = params?.rol
-      ? normalizarRolUsuario(params.rol) || rolActual
-      : rolActual;
+      ? normalizarRolUsuario(params.rol) || estadoActual.rolUsuario
+      : estadoActual.rolUsuario;
 
-    const sesionBase = authService.obtenerUsuarioSesion(rolDeterminado);
-
-    const nombreFinal = params?.nombre || sesionBase.nombre_completo;
+    const nombreFinal = params?.nombre ?? estadoActual.nombreUsuario;
     const centroFinal =
-      params?.centroClave !== undefined ? params.centroClave : sesionBase.centro_clave;
-    const avatarFinal = params?.avatarUrl || sesionBase.avatar_url;
-
-    const cargoFinal = formatearCargoUsuario(rolDeterminado, centroFinal);
+      params?.centroClave !== undefined
+        ? params.centroClave
+        : estadoActual.centroClave;
+    const correoFinal = params?.correo ?? estadoActual.correoUsuario;
+    const avatarFinal = params?.avatarUrl ?? estadoActual.urlImagenPerfil;
 
     set({
       nombreUsuario: nombreFinal,
-      cargoUsuario: cargoFinal,
+      cargoUsuario: formatearCargoUsuario(rolDeterminado, centroFinal),
+      correoUsuario: correoFinal,
+      rolEtiqueta: MAPA_ROLES[rolDeterminado],
       rolUsuario: rolDeterminado,
       centroClave: centroFinal,
       urlImagenPerfil: avatarFinal,
     });
   },
+
+  sincronizarDesdeAuth: (usuario) => {
+    if (!usuario) {
+      set({ ...ESTADO_INICIAL_LAYOUT, tituloPantallaActual: get().tituloPantallaActual });
+      return;
+    }
+
+    const centroClave = usuario.centro?.clave ?? null;
+    set({
+      nombreUsuario: usuario.nombreCompleto,
+      cargoUsuario: formatearCargoUsuario(usuario.rol, centroClave),
+      correoUsuario: usuario.correo,
+      rolEtiqueta: usuario.rolEtiqueta,
+      rolUsuario: usuario.rol,
+      centroClave,
+      urlImagenPerfil: undefined,
+    });
+  },
+
+  resetearLayout: () => set({ ...ESTADO_INICIAL_LAYOUT }),
 }));
