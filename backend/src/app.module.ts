@@ -15,6 +15,7 @@ import { CatalogoModule } from './modules/catalogo/catalogo.module';
 import { AuditoresModule } from './modules/auditores/auditores.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { CentrosModule } from './modules/centros/centros.module';
+import { PersonalModule } from './modules/personal/personal.module';
 import { GarbageCollectorModule } from './modules/garbage-collector/garbage-collector.module';
 
 @Module({
@@ -42,6 +43,7 @@ import { GarbageCollectorModule } from './modules/garbage-collector/garbage-coll
     AuditoresModule,
     DashboardModule,
     CentrosModule,
+    PersonalModule,
     GarbageCollectorModule, // [TASK-07] Módulo de recolección de archivos huérfanos
   ],
   controllers: [AppController],
