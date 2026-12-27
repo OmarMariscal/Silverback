@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>SIMA — Restablecer Contraseña</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float { animation: floatSlow 6s ease-in-out infinite; }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800 font-sans antialiased">
+  <div class="min-h-screen grid grid-cols-1 lg:grid-cols-12">
+
+    <!-- =====================================================================
+         PANEL IZQUIERDO: AuthSplitLayout (variante Restablecer Contraseña)
+         ===================================================================== -->
+    <section class="hidden lg:flex lg:col-span-6 xl:col-span-7 relative overflow-hidden bg-[#15274D] text-white flex-col justify-between p-12 xl:p-16">
+      <div class="pointer-events-none absolute inset-0 opacity-15"
+           style="background-image: radial-gradient(#ffffff 1px, transparent 1px); background-size: 28px 28px;"></div>
+      <div class="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-indigo-500/25 blur-3xl"></div>
+      <div class="pointer-events-none absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#E5A93B]/20 blur-3xl"></div>
+      <div class="pointer-events-none absolute top-1/2 right-12 w-64 h-64 rounded-full bg-[#A61C3C]/20 blur-3xl"></div>
+
+      <!-- Marca -->
+      <div class="relative z-10 flex items-center gap-3.5">
+        <div class="w-12 h-12 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-2 flex items-center justify-center shadow-lg">
+          <!-- En Next.js: <img src="/logo.png" alt="Logo SIMA" class="w-full h-full object-contain" /> con fallback SVG -->
+          <svg viewBox="0 0 64 64" class="w-full h-full" fill="none" aria-hidden="true">
+            <circle cx="28" cy="28" r="20" fill="#A61C3C" stroke="#E2E8F0" stroke-width="4"/>
+            <rect x="17" y="16" width="6" height="24" rx="1" fill="#FFFFFF"/>
+            <rect x="25" y="13" width="6" height="27" rx="1" fill="#15274D"/>
+            <rect x="33" y="10" width="6" height="30" rx="1" fill="#E5A93B"/>
+            <path d="M43 43L56 56" stroke="#E5A93B" stroke-width="7" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <span class="block text-lg font-black tracking-tight leading-none">SIMA</span>
+          <span class="block text-[11px] font-semibold uppercase tracking-widest text-indigo-200/90 mt-1">
+            Contraloría Universitaria
+          </span>
+        </div>
+      </div>
+
+      <!-- Mensaje central + Garantías de seguridad -->
+      <div class="relative z-10 max-w-xl space-y-8 my-auto py-8">
+        <div class="space-y-4">
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-emerald-400/15 border border-emerald-300/25 text-emerald-300">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            Enlace de un solo uso
+          </span>
+          <h1 class="text-4xl xl:text-5xl font-black tracking-tight leading-[1.12]">
+            Crea una nueva contraseña segura
+          </h1>
+          <p class="text-base text-slate-300 leading-relaxed">
+            Al guardar tu nueva contraseña, SIMA cerrará automáticamente cualquier sesión abierta en otros dispositivos y desbloqueará tu acceso si estaba en enfriamiento.
+          </p>
+        </div>
+
+        <div class="animate-float rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-5 grid grid-cols-2 gap-4">
+          <div class="space-y-1">
+            <p class="text-xs font-bold text-[#F6C453]">Cierre global inmediato</p>
+            <p class="text-[11px] text-slate-300 leading-snug">Todas las sesiones activas previas se revocan al instante al confirmar el cambio.</p>
+          </div>
+          <div class="space-y-1">
+            <p class="text-xs font-bold text-emerald-300">Política institucional</p>
+            <p class="text-[11px] text-slate-300 leading-snug">Mínimo 10 caracteres combinando mayúsculas, minúsculas y números.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="relative z-10 flex items-center justify-between text-xs text-slate-400 border-t border-white/10 pt-5">
+        <span>Universidad de Guadalajara · Red de Contralorías</span>
+        <span class="font-semibold text-slate-300">Protección de Credenciales</span>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         PANEL DERECHO: RESTABLECIMIENTO DE CONTRASEÑA (US_09)
+         Ruta Frontend: /restablecer-password?token=...
+         Seguridad FE:  Leer `token` al montar en estado de React y limpiar URL con
+                        window.history.replaceState({}, '', '/restablecer-password').
+         Endpoints:
+           1) POST /api/v1/auth/restablecer-password/validar  { token } -> 200 { valido: true } | 401 TOKEN_INVALIDO_O_EXPIRADO
+           2) POST /api/v1/auth/restablecer-password          { token, nueva_password } -> 200 | 400 PASSWORD_DEBIL | 401 | 429
+         Componente compartible: ChecklistPoliticaPassword (reutilizado en 04 y 07)
+         ===================================================================== -->
+    <main class="lg:col-span-6 xl:col-span-5 flex flex-col justify-center p-6 sm:p-10 bg-white relative">
+
+      <!-- [SOLO MOCK — NO IMPLEMENTAR EN NEXT.JS] Selector de estados para revisión UI/UX -->
+      <div class="mb-6 lg:mb-0 lg:absolute lg:top-4 lg:right-4 flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 text-[10px] font-bold">
+        <button type="button" data-estado="validando" onclick="aplicarEstado('validando')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">Validando</button>
+        <button type="button" data-estado="valido" onclick="aplicarEstado('valido')" class="estado-btn px-2 py-1 rounded-lg bg-white text-[#15274D] shadow-sm">Válido</button>
+        <button type="button" data-estado="guardando" onclick="aplicarEstado('guardando')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">Guardando</button>
+        <button type="button" data-estado="error_pass" onclick="aplicarEstado('error_pass')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">400 Error</button>
+        <button type="button" data-estado="expirado" onclick="aplicarEstado('expirado')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">401 Expirado</button>
+        <button type="button" data-estado="exito" onclick="aplicarEstado('exito')" class="estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800">200 Éxito</button>
+      </div>
+
+      <div class="w-full max-w-md mx-auto">
+
+        <!-- Cabecera móvil compacta (visible < lg) -->
+        <div class="flex lg:hidden items-center gap-3 mb-6">
+          <div class="w-11 h-11 rounded-xl bg-[#15274D] p-2 flex items-center justify-center">
+            <svg viewBox="0 0 64 64" class="w-full h-full" fill="none" aria-hidden="true">
+              <circle cx="28" cy="28" r="20" fill="#A61C3C" stroke="#E2E8F0" stroke-width="4"/>
+              <rect x="17" y="16" width="6" height="24" rx="1" fill="#FFFFFF"/>
+              <rect x="25" y="13" width="6" height="27" rx="1" fill="#15274D"/>
+              <rect x="33" y="10" width="6" height="30" rx="1" fill="#E5A93B"/>
+              <path d="M43 43L56 56" stroke="#E5A93B" stroke-width="7" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <p class="text-base font-black text-[#15274D] leading-none">SIMA</p>
+            <p class="text-[11px] font-semibold text-slate-500">Sistema Integral de Monitoreo de Auditorías</p>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             ESTADO 0: VALIDANDO TOKEN AL MONTAR
+             =============================================================== -->
+        <div id="vista-validando" role="status" aria-live="polite" class="hidden py-10 text-center space-y-4">
+          <div class="mx-auto w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center">
+            <svg class="w-7 h-7 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+            </svg>
+          </div>
+          <div class="space-y-1.5">
+            <h2 class="text-xl font-black text-[#15274D]">Verificando enlace de recuperación</h2>
+            <p class="text-sm text-slate-500">Estamos comprobando la vigencia de tu solicitud...</p>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             ESTADO 1: TOKEN VIGENTE (FORMULARIO)
+             =============================================================== -->
+        <div id="vista-valido" class="space-y-6">
+          <div class="space-y-2">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/>
+              </svg>
+              Enlace verificado
+            </span>
+            <h2 class="text-2xl sm:text-3xl font-black tracking-tight text-[#15274D]">
+              Nueva contraseña
+            </h2>
+            <p class="text-sm text-slate-500">
+              Asegúrate de cumplir con todos los requisitos de seguridad institucional.
+            </p>
+          </div>
+
+          <!-- Banner de error (400 PASSWORD_DEBIL / 429 / error de red) -->
+          <div id="banner-error-pass" role="alert" aria-live="assertive"
+               class="hidden rounded-xl bg-red-50 border border-red-200 p-3.5 text-xs text-red-900 flex items-start gap-3">
+            <svg class="w-5 h-5 text-red-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <div>
+              <p class="font-bold text-red-950">No se pudo actualizar la contraseña</p>
+              <p class="mt-0.5 text-red-800">La contraseña no cumple con la política mínima de seguridad o hubo un error al procesar la solicitud. Intenta nuevamente.</p>
+            </div>
+          </div>
+
+          <form class="space-y-4" onsubmit="event.preventDefault(); aplicarEstado('exito');">
+            <!-- Nueva contraseña -->
+            <div>
+              <label for="new-pass" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                Nueva contraseña
+              </label>
+              <div class="relative">
+                <input id="new-pass" name="nueva_password" type="password" required autocomplete="new-password"
+                  oninput="validarPassword()" placeholder="Mínimo 10 caracteres"
+                  class="w-full pl-4 pr-11 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed transition-all" />
+                <button id="btn-toggle-new" type="button" aria-label="Mostrar nueva contraseña" aria-pressed="false"
+                  onclick="toggleCampoPassword('new-pass', 'btn-toggle-new')"
+                  class="absolute right-3 top-2.5 p-1 text-slate-400 hover:text-indigo-600 rounded-lg transition-colors">
+                  <svg class="eye-open w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                  </svg>
+                  <svg class="eye-closed hidden w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Confirmar contraseña -->
+            <div>
+              <label for="confirm-pass" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                Confirmar contraseña
+              </label>
+              <div class="relative">
+                <input id="confirm-pass" name="confirmar_password" type="password" required autocomplete="new-password"
+                  oninput="validarPassword()" placeholder="Repite tu nueva contraseña"
+                  class="w-full pl-4 pr-11 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed transition-all" />
+                <button id="btn-toggle-confirm" type="button" aria-label="Mostrar confirmación de contraseña" aria-pressed="false"
+                  onclick="toggleCampoPassword('confirm-pass', 'btn-toggle-confirm')"
+                  class="absolute right-3 top-2.5 p-1 text-slate-400 hover:text-indigo-600 rounded-lg transition-colors">
+                  <svg class="eye-open w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                  </svg>
+                  <svg class="eye-closed hidden w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Checklist reutilizable: ChecklistPoliticaPassword -->
+            <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-4 space-y-2">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Requisitos de seguridad</p>
+              <ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                <li id="req-len" class="flex items-center gap-2 text-slate-500"><span>○</span> Mínimo 10 caracteres</li>
+                <li id="req-upper" class="flex items-center gap-2 text-slate-500"><span>○</span> Una letra mayúscula</li>
+                <li id="req-lower" class="flex items-center gap-2 text-slate-500"><span>○</span> Una letra minúscula</li>
+                <li id="req-num" class="flex items-center gap-2 text-slate-500"><span>○</span> Al menos un número</li>
+                <li id="req-match" class="flex items-center gap-2 text-slate-500 sm:col-span-2"><span>○</span> Las contraseñas coinciden</li>
+              </ul>
+            </div>
+
+            <button id="btn-guardar" type="submit" disabled
+              class="w-full py-3 px-4 rounded-xl bg-indigo-600 disabled:bg-slate-300 disabled:shadow-none disabled:cursor-not-allowed hover:bg-indigo-700 text-white text-sm font-bold shadow-lg shadow-indigo-200 transition-all flex items-center justify-center gap-2">
+              <span id="guardar-normal">Guardar nueva contraseña</span>
+              <span id="guardar-loading" class="hidden flex items-center gap-2">
+                <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                </svg>
+                <span>Actualizando contraseña...</span>
+              </span>
+            </button>
+          </form>
+        </div>
+
+        <!-- ===============================================================
+             ESTADO 2: TOKEN INVÁLIDO, AUSENTE O EXPIRADO (401 TOKEN_INVALIDO_O_EXPIRADO)
+             =============================================================== -->
+        <div id="vista-expirado" role="alert" aria-live="assertive" class="hidden space-y-6 text-center">
+          <div class="mx-auto w-14 h-14 rounded-2xl bg-red-50 border border-red-200 text-red-600 flex items-center justify-center">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+          </div>
+          <div class="space-y-2">
+            <span class="inline-block px-2.5 py-0.5 rounded-md bg-red-50 border border-red-200 text-[11px] font-bold uppercase tracking-wider text-red-700">
+              Enlace no disponible
+            </span>
+            <h2 class="text-2xl font-black text-[#15274D]">Este enlace expiró o ya fue utilizado</h2>
+            <p class="text-sm text-slate-500 leading-relaxed">
+              Por seguridad, los enlaces de recuperación tienen una vigencia de 30 minutos y solo pueden emplearse una vez.
+            </p>
+          </div>
+          <div class="flex flex-col gap-2.5 pt-2">
+            <a href="/recuperar-password"
+              class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-md transition-colors">
+              Solicitar un nuevo enlace
+            </a>
+            <a href="/login"
+              class="w-full py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-bold transition-colors">
+              Volver a iniciar sesión
+            </a>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             ESTADO 3: CONTRASEÑA ACTUALIZADA (200 OK)
+             En Next.js: puede redirigir directo a /login?reset=success o mostrar
+             esta confirmación con botón hacia /login?reset=success
+             =============================================================== -->
+        <div id="vista-exito" role="status" aria-live="polite" class="hidden space-y-6 text-center">
+          <div class="mx-auto w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+          </div>
+          <div class="space-y-2">
+            <span class="inline-block px-2.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+              Restablecimiento completado
+            </span>
+            <h2 class="text-2xl font-black text-[#15274D]">Tu contraseña ha sido actualizada</h2>
+            <p class="text-sm text-slate-500 leading-relaxed">
+              Cerramos todas tus sesiones anteriores por seguridad. Ya puedes acceder a SIMA con tu nueva contraseña.
+            </p>
+          </div>
+          <a href="/login?reset=success"
+            class="inline-flex w-full items-center justify-center gap-2 py-3 rounded-xl bg-[#15274D] hover:bg-indigo-700 text-white text-sm font-bold shadow-md transition-colors">
+            <span>Ir a iniciar sesión</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
+            </svg>
+          </a>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <script>
+    function toggleCampoPassword(inputId, btnId) {
+      const input = document.getElementById(inputId);
+      const btn = document.getElementById(btnId);
+      const visible = input.type === 'password';
+      input.type = visible ? 'text' : 'password';
+      btn.setAttribute('aria-pressed', String(visible));
+      btn.querySelector('.eye-open').classList.toggle('hidden', visible);
+      btn.querySelector('.eye-closed').classList.toggle('hidden', !visible);
+    }
+
+    function pintar(id, ok) {
+      const el = document.getElementById(id);
+      el.className = 'flex items-center gap-2 ' + (id === 'req-match' ? 'sm:col-span-2 ' : '') + (ok ? 'text-emerald-700 font-bold' : 'text-slate-500');
+      el.querySelector('span').textContent = ok ? '✓' : '○';
+    }
+
+    function validarPassword() {
+      const p1 = document.getElementById('new-pass').value;
+      const p2 = document.getElementById('confirm-pass').value;
+      const len = p1.length >= 10;
+      const upper = /[A-Z]/.test(p1);
+      const lower = /[a-z]/.test(p1);
+      const num = /\d/.test(p1);
+      const match = p1.length > 0 && p1 === p2;
+
+      pintar('req-len', len);
+      pintar('req-upper', upper);
+      pintar('req-lower', lower);
+      pintar('req-num', num);
+      pintar('req-match', match);
+
+      const cumple = len && upper && lower && num && match;
+      document.getElementById('btn-guardar').disabled = !cumple;
+      return cumple;
+    }
+
+    function aplicarEstado(estado) {
+      const vistas = ['validando', 'valido', 'expirado', 'exito'];
+      const esForm = estado === 'valido' || estado === 'guardando' || estado === 'error_pass';
+
+      vistas.forEach((v) => {
+        const mostrar = v === 'valido' ? esForm : v === estado;
+        document.getElementById('vista-' + v).classList.toggle('hidden', !mostrar);
+      });
+
+      const guardando = estado === 'guardando';
+      const errorPass = estado === 'error_pass';
+      const p1 = document.getElementById('new-pass');
+      const p2 = document.getElementById('confirm-pass');
+      const btn = document.getElementById('btn-guardar');
+
+      document.getElementById('banner-error-pass').classList.toggle('hidden', !errorPass);
+      p1.disabled = guardando;
+      p2.disabled = guardando;
+
+      if (guardando) {
+        btn.disabled = true;
+      } else if (esForm) {
+        validarPassword();
+      }
+
+      document.getElementById('guardar-normal').classList.toggle('hidden', guardando);
+      document.getElementById('guardar-loading').classList.toggle('hidden', !guardando);
+
+      document.querySelectorAll('.estado-btn').forEach((b) => {
+        const activo = b.dataset.estado === estado;
+        b.className = activo
+          ? 'estado-btn px-2 py-1 rounded-lg bg-white text-[#15274D] shadow-sm'
+          : 'estado-btn px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800';
+      });
+    }
+  </script>
+</body>
+</html>

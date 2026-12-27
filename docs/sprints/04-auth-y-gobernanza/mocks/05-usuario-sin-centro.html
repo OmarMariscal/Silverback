@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIMA — Sin Centro Universitario Asignado</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800 font-sans antialiased flex flex-col">
+
+  <!-- =======================================================================
+       VISTA ESPECIAL: /sin-centro (FUERA DE RoleShell — SIN SIDEBAR OPERATIVO)
+       Aplica únicamente a usuarios ACTIVO con rol CONTRALOR o AUDITOR y centro_id === null.
+       Endpoints usados:
+         - GET  /api/v1/auth/me               (botón "Verificar asignación")
+         - POST /api/v1/auth/cambiar-password (abre ModalCambiarPassword de 07-perfil)
+         - POST /api/v1/auth/logout           (botón "Cerrar sesión" -> redirect /login)
+       Redirecciones automáticas:
+         - Si GET /auth/me devuelve centro_id !== null -> redirect a /{rol}/dashboard
+         - Si GET /auth/me devuelve 401 (CUENTA_INACTIVA / SESION_REVOCADA) -> redirect a /login?reason=session_expired
+       ======================================================================= -->
+
+  <!-- CABECERA SIMPLIFICADA SIMA (con resumen de cuenta y selector mock) -->
+  <header class="h-20 px-6 sm:px-10 bg-white border-b border-slate-200 flex items-center justify-between shrink-0 z-10">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-[#15274D] p-1.5 flex items-center justify-center shadow-sm">
+        <!-- En Next.js: <img src="/logo.png" alt="Logo SIMA" class="w-full h-full object-contain" /> con fallback SVG -->
+        <svg viewBox="0 0 64 64" class="w-full h-full" fill="none" aria-hidden="true">
+          <circle cx="28" cy="28" r="20" fill="#A61C3C" stroke="#E2E8F0" stroke-width="4"/>
+          <rect x="17" y="16" width="6" height="24" rx="1" fill="#FFFFFF"/>
+          <rect x="25" y="13" width="6" height="27" rx="1" fill="#15274D"/>
+          <rect x="33" y="10" width="6" height="30" rx="1" fill="#E5A93B"/>
+          <path d="M43 43L56 56" stroke="#E5A93B" stroke-width="7" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <span class="block text-base font-black text-[#15274D] leading-none">SIMA</span>
+        <span class="block text-[11px] font-semibold text-slate-500">Sistema Integral de Monitoreo de Auditorías</span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-3.5">
+      <div class="hidden sm:block text-right">
+        <p id="hdr-nombre" class="text-sm font-bold text-slate-800">Mtro. Braulio Vicente Rodríguez</p>
+        <p id="hdr-rol" class="text-xs font-medium text-amber-700">Contralor · Sin centro asignado</p>
+      </div>
+      <div id="hdr-avatar" class="w-10 h-10 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 font-black text-xs flex items-center justify-center shrink-0">
+        BV
+      </div>
+    </div>
+  </header>
+
+  <!-- [SOLO MOCK — NO IMPLEMENTAR EN NEXT.JS] Selector de estados para revisión UI/UX -->
+  <div class="px-6 pt-4 flex justify-center sm:justify-end">
+    <div class="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 text-[10px] font-bold">
+      <button type="button" data-estado="contralor" onclick="aplicarEstado('contralor')" class="estado-btn px-2.5 py-1 rounded-lg bg-white text-[#15274D] shadow-sm">Contralor</button>
+      <button type="button" data-estado="auditor" onclick="aplicarEstado('auditor')" class="estado-btn px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800">Auditor</button>
+      <button type="button" data-estado="redirigido" onclick="aplicarEstado('redirigido')" class="estado-btn px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800">403 Redirigido</button>
+      <button type="button" data-estado="verificando" onclick="aplicarEstado('verificando')" class="estado-btn px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800">Verificando</button>
+      <button type="button" data-estado="sin_cambios" onclick="aplicarEstado('sin_cambios')" class="estado-btn px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800">Sigue sin centro</button>
+    </div>
+  </div>
+
+  <!-- CONTENIDO CENTRAL -->
+  <main class="flex-1 flex items-center justify-center p-6">
+    <div class="w-full max-w-xl bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
+      <!-- Barra superior de acento institucional + ámbar -->
+      <div class="h-1.5 w-full bg-gradient-to-r from-[#15274D] via-[#E5A93B] to-amber-400"></div>
+
+      <div class="p-8 sm:p-10 text-center space-y-6">
+        <div class="mx-auto w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+          </svg>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+              <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+              Cuenta activa · En transición de plantel
+            </span>
+            <span id="badge-rol" class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
+              Contralor Titular
+            </span>
+          </div>
+
+          <h1 class="text-2xl font-black tracking-tight text-[#15274D] pt-1">
+            Aún no tienes un Centro Universitario asignado
+          </h1>
+          <p id="desc-rol" class="text-sm text-slate-500 leading-relaxed max-w-md mx-auto">
+            Tu cuenta se encuentra activa, pero actualmente no está vinculada a ningún plantel (por ejemplo, durante un proceso de rotación bienal). En cuanto la <strong class="text-slate-700">Jefatura de Auditoría</strong> te asigne un centro, tus módulos operativos se habilitarán automáticamente.
+          </p>
+        </div>
+
+        <!-- Banner contextual: Redirección desde ruta operativa (403 SIN_CENTRO_ASIGNADO) -->
+        <div id="banner-redirigido" role="alert" aria-live="polite"
+             class="hidden rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-left text-xs text-amber-950 flex items-start gap-2.5">
+          <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+          </svg>
+          <p>El acceso a <strong>Dashboard, Actividades y POA</strong> permanece restringido hasta contar con un Centro Universitario asignado.</p>
+        </div>
+
+        <!-- Feedback tras pulsar "Verificar asignación" y seguir con centro_id === null -->
+        <div id="banner-sin-cambios" role="status" aria-live="polite"
+             class="hidden rounded-xl bg-indigo-50 border border-indigo-200 p-3.5 text-left text-xs text-indigo-950 flex items-start gap-2.5">
+          <svg class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <p><strong>Sin cambios por ahora:</strong> tu cuenta continúa pendiente de adscripción. Vuelve a verificar en cuanto recibas confirmación de Jefatura.</p>
+        </div>
+
+        <div class="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-left text-xs text-slate-600 space-y-1.5">
+          <p class="font-bold text-slate-700">¿Qué puedes hacer mientras tanto?</p>
+          <p>• Verificar si tu asignación ya fue registrada usando el botón de actualización.</p>
+          <p>• Actualizar tu contraseña personal de acceso.</p>
+          <p>• Confirmar tu adscripción directamente con la Jefatura de Auditoría.</p>
+        </div>
+
+        <!-- Acciones principales -->
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
+          <!-- Revalida GET /api/v1/auth/me -->
+          <button id="btn-verificar" type="button" onclick="aplicarEstado('verificando')"
+            class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 disabled:cursor-not-allowed text-white text-sm font-bold shadow-md shadow-indigo-200 disabled:shadow-none transition-all flex items-center justify-center gap-2">
+            <span id="verif-normal" class="flex items-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+              </svg>
+              <span>Verificar asignación</span>
+            </span>
+            <span id="verif-loading" class="hidden flex items-center gap-2">
+              <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+              </svg>
+              <span>Verificando...</span>
+            </span>
+          </button>
+
+          <!-- Abre ModalCambiarPassword (mock 07) -->
+          <button type="button"
+            class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-bold transition-colors">
+            Cambiar contraseña
+          </button>
+
+          <!-- Ejecuta POST /api/v1/auth/logout -->
+          <button type="button"
+            class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#15274D] hover:bg-slate-800 text-white text-sm font-bold transition-colors">
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    function aplicarEstado(estado) {
+      const esAuditor = estado === 'auditor';
+      const esVerificando = estado === 'verificando';
+
+      if (esAuditor) {
+        document.getElementById('hdr-nombre').textContent = 'Lic. Sofía Ramírez Torres';
+        document.getElementById('hdr-rol').textContent = 'Auditor · Sin centro asignado';
+        document.getElementById('hdr-avatar').textContent = 'SR';
+        document.getElementById('badge-rol').textContent = 'Auditor Auxiliar';
+        document.getElementById('desc-rol').innerHTML =
+          'Tu cuenta se encuentra activa, pero actualmente no estás adscrito a ningún Centro Universitario. En cuanto la <strong class="text-slate-700">Jefatura de Auditoría</strong> te asigne a un plantel, podrás consultar las actividades correspondientes.';
+      } else if (estado === 'contralor') {
+        document.getElementById('hdr-nombre').textContent = 'Mtro. Braulio Vicente Rodríguez';
+        document.getElementById('hdr-rol').textContent = 'Contralor · Sin centro asignado';
+        document.getElementById('hdr-avatar').textContent = 'BV';
+        document.getElementById('badge-rol').textContent = 'Contralor Titular';
+        document.getElementById('desc-rol').innerHTML =
+          'Tu cuenta se encuentra activa, pero actualmente no está vinculada a ningún plantel (por ejemplo, durante un proceso de rotación bienal). En cuanto la <strong class="text-slate-700">Jefatura de Auditoría</strong> te asigne un centro, tus módulos operativos se habilitarán automáticamente.';
+      }
+
+      document.getElementById('banner-redirigido').classList.toggle('hidden', estado !== 'redirigido');
+      document.getElementById('banner-sin-cambios').classList.toggle('hidden', estado !== 'sin_cambios');
+
+      const btnVerif = document.getElementById('btn-verificar');
+      btnVerif.disabled = esVerificando;
+      document.getElementById('verif-normal').classList.toggle('hidden', esVerificando);
+      document.getElementById('verif-loading').classList.toggle('hidden', !esVerificando);
+
+      document.querySelectorAll('.estado-btn').forEach((b) => {
+        const activo = b.dataset.estado === estado;
+        b.className = activo
+          ? 'estado-btn px-2.5 py-1 rounded-lg bg-white text-[#15274D] shadow-sm'
+          : 'estado-btn px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800';
+      });
+    }
+  </script>
+</body>
+</html>

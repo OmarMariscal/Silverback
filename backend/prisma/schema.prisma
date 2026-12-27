@@ -13,66 +13,129 @@ generator client {
 // ==========================================
 
 enum RolUsuario {
-  ADMIN
+  CONTRALOR_GENERAL
   JEFA
   CONTRALOR
   AUDITOR
 }
 
+enum EstadoUsuario {
+  ACTIVO
+  INACTIVO
+}
+
+enum EstadoInvitacion {
+  PENDIENTE
+  ACEPTADA
+  REVOCADA
+  EXPIRADA
+}
+
+enum TipoEventoSeguridad {
+  LOGIN_EXITOSO
+  LOGIN_FALLIDO
+  CUENTA_BLOQUEADA
+  LOGOUT
+  LOGOUT_GLOBAL
+  REFRESH_REUSO_DETECTADO
+  PASSWORD_CAMBIADO
+  RECUPERACION_SOLICITADA
+  RECUPERACION_COMPLETADA
+  INVITACION_ENVIADA
+  INVITACION_REENVIADA
+  INVITACION_REVOCADA
+  INVITACION_ACEPTADA
+  USUARIO_TRASLADADO
+  CONTRALORES_INTERCAMBIADOS
+  USUARIO_INHABILITADO
+  USUARIO_REACTIVADO
+  CENTRO_CREADO
+  CENTRO_JEFA_ASIGNADA
+}
+
 model CentroUniversitario {
-  id          String      @id @default(uuid())
-  nombre      String      @unique
-  clave       String      @unique // Ej. "CUVALLES"
-  contralores Contralor[]
-  poas        Poa[]
+  id                     String                      @id @default(uuid())
+  nombre                 String                      @unique
+  clave                  String                      @unique // Ej. "CUVALLES"
+  activo                 Boolean                     @default(true)
+
+  jefa_id                String?
+  jefa                   Jefa?                       @relation(fields: [jefa_id], references: [id])
+
+  contralor              Contralor?
+  auditores              Auditor[]
+  poas                   Poa[]
+  invitaciones           InvitacionUsuario[]
+  historial_asignaciones HistorialAsignacionCentro[]
+  eventos_bitacora       BitacoraSeguridad[]
+
+  @@index([jefa_id])
 }
 
 model Usuario {
-  id                 String      @id @default(uuid())
-  nombre_completo    String
-  correo             String      @unique
-  password_encriptada String
-  rol                RolUsuario
-  
+  id                    String                      @id @default(uuid())
+  nombre_completo       String
+  correo                String                      @unique
+  password_encriptada   String
+  rol                   RolUsuario
+
+  estado                EstadoUsuario               @default(ACTIVO)
+  token_version         Int                         @default(0)
+  intentos_fallidos     Int                         @default(0)
+  bloqueado_hasta       DateTime?                   @db.Timestamptz()
+  ultimo_acceso         DateTime?                   @db.Timestamptz()
+  fecha_creacion        DateTime                    @default(now()) @db.Timestamptz()
+  fecha_baja            DateTime?                   @db.Timestamptz()
+  motivo_baja           String?                     @db.Text
+  dado_de_baja_por_id   String?
+  dado_de_baja_por      Usuario?                    @relation("BajasUsuario", fields: [dado_de_baja_por_id], references: [id])
+  bajas_emitidas        Usuario[]                   @relation("BajasUsuario")
+
   // Relaciones
   jefa                  Jefa?
   contralor             Contralor?
   auditor               Auditor?
-  entregas_dictaminadas EntregaSubActividad[] @relation("EntregasDictaminadas")
+  entregas_enviadas     EntregaSubActividad[]       @relation("EntregasEnviadas")
+  entregas_dictaminadas EntregaSubActividad[]       @relation("EntregasDictaminadas")
+
+  sesiones              SesionUsuario[]
+  tokens_recuperacion   TokenRecuperacion[]         @relation("TokensRecuperacionUsuario")
+  recuperaciones_env    TokenRecuperacion[]         @relation("TokensRecuperacionSolicitante")
+  invitaciones_emitidas InvitacionUsuario[]         @relation("InvitacionesEmitidas")
+  invitacion_origen     InvitacionUsuario?          @relation("InvitacionUsuarioCreado")
+  historial_centros     HistorialAsignacionCentro[] @relation("HistorialUsuario")
+  asignaciones_hechas   HistorialAsignacionCentro[] @relation("AsignacionesRealizadas")
+  eventos_actor         BitacoraSeguridad[]         @relation("BitacoraActor")
+  eventos_objetivo      BitacoraSeguridad[]         @relation("BitacoraObjetivo")
+
+  @@index([rol, estado])
 }
 
 model Jefa {
-  id         String      @id @default(uuid())
-  usuario_id String      @unique
-  usuario    Usuario     @relation(fields: [usuario_id], references: [id])
-  
-  contralores Contralor[]
+  id         String                @id @default(uuid())
+  usuario_id String                @unique
+  usuario    Usuario               @relation(fields: [usuario_id], references: [id])
+  centros    CentroUniversitario[]
 }
 
 model Contralor {
-  id           String              @id @default(uuid())
-  usuario_id   String              @unique
-  usuario      Usuario             @relation(fields: [usuario_id], references: [id])
-  
-  centro_id    String
-  centro       CentroUniversitario @relation(fields: [centro_id], references: [id])
-  
-  jefa_id      String
-  jefa         Jefa                @relation(fields: [jefa_id], references: [id])
-
-  auditores    Auditor[]
-  poas         Poa[]
+  id         String               @id @default(uuid())
+  usuario_id String               @unique
+  usuario    Usuario              @relation(fields: [usuario_id], references: [id])
+  centro_id  String?              @unique
+  centro     CentroUniversitario? @relation(fields: [centro_id], references: [id])
+  poas       Poa[]
 }
 
 model Auditor {
-  id           String      @id @default(uuid())
-  usuario_id   String      @unique
-  usuario      Usuario     @relation(fields: [usuario_id], references: [id])
-  
-  contralor_id String
-  contralor    Contralor   @relation(fields: [contralor_id], references: [id])
+  id          String               @id @default(uuid())
+  usuario_id  String               @unique
+  usuario     Usuario              @relation(fields: [usuario_id], references: [id])
+  centro_id   String?
+  centro      CentroUniversitario? @relation(fields: [centro_id], references: [id])
+  actividades ActividadAuditor[]
 
-  actividades  ActividadAuditor[]
+  @@index([centro_id])
 }
 
 // ==========================================
@@ -130,23 +193,24 @@ enum EstadoSubActividad {
 }
 
 model Poa {
-  id           String      @id @default(uuid())
-  anio_fiscal  Int         
-  estado       EstadoPoa   @default(BORRADOR)
-  fecha_aprobado DateTime?
-  fecha_devolucion DateTime?    @db.Timestamptz()
-  mensaje_resolucion   String?   @db.Text
+  id                         String              @id @default(uuid())
+  anio_fiscal                Int
+  estado                     EstadoPoa           @default(BORRADOR)
+  fecha_aprobado             DateTime?           @db.Timestamptz()
+  fecha_devolucion           DateTime?           @db.Timestamptz()
+  mensaje_resolucion         String?             @db.Text
 
-  contralor_id String
-  contralor    Contralor   @relation(fields: [contralor_id], references: [id])
-  
-  centro_id    String
-  centro       CentroUniversitario @relation(fields: [centro_id], references: [id])
+  contralor_id               String?
+  contralor                  Contralor?          @relation(fields: [contralor_id], references: [id])
 
-  actividades  Actividad[]
-  ultima_secuencia_actividad Int         @default(0) 
+  centro_id                  String
+  centro                     CentroUniversitario @relation(fields: [centro_id], references: [id])
 
-  @@unique([contralor_id, anio_fiscal]) 
+  actividades                Actividad[]
+  ultima_secuencia_actividad Int                 @default(0)
+
+  @@unique([centro_id, anio_fiscal])
+  @@index([centro_id])
 }
 
 model Actividad {
@@ -239,24 +303,27 @@ enum EstadoArchivoEvidencia {
 
 
 model EntregaSubActividad {
-  id                         String          @id @default(uuid())
+  id                         String         @id @default(uuid())
   sub_actividad_id           String
-  version                    Int             // Secuencial por subactividad (1, 2, 3...)
-  estado_dictamen            EstadoDictamen  @default(EN_REVISION)
-  comentarios_entrega        String?         @db.Text
-  comentario_dictamen        String?         @db.Text
-  autorizada_con_pendientes  Boolean         @default(false)
+  version                    Int            // Secuencial por subactividad (1, 2, 3...)
+  estado_dictamen            EstadoDictamen @default(EN_REVISION)
+  comentarios_entrega        String?        @db.Text
+  comentario_dictamen        String?        @db.Text
+  autorizada_con_pendientes  Boolean        @default(false)
+  enviado_por_usuario_id     String?
   dictaminado_por_usuario_id String?
-  fecha_envio                DateTime        @default(now()) @db.Timestamptz()
-  fecha_dictamen             DateTime?       @db.Timestamptz()
+  fecha_envio                DateTime       @default(now()) @db.Timestamptz()
+  fecha_dictamen             DateTime?      @db.Timestamptz()
 
-  sub_actividad              SubActividad    @relation(fields: [sub_actividad_id], references: [id], onDelete: Cascade)
-  dictaminado_por            Usuario?        @relation("EntregasDictaminadas", fields: [dictaminado_por_usuario_id], references: [id])
+  sub_actividad              SubActividad   @relation(fields: [sub_actividad_id], references: [id], onDelete: Cascade)
+  enviado_por                Usuario?       @relation("EntregasEnviadas", fields: [enviado_por_usuario_id], references: [id])
+  dictaminado_por            Usuario?       @relation("EntregasDictaminadas", fields: [dictaminado_por_usuario_id], references: [id])
   evidencias                 Evidencia[]
   observaciones              Observacion[]
 
   @@unique([sub_actividad_id, version])
   @@index([sub_actividad_id])
+  @@index([enviado_por_usuario_id])
   @@index([dictaminado_por_usuario_id])
 }
 
@@ -292,4 +359,106 @@ model Observacion {
 
   @@unique([entrega_id, numero_secuencia])
   @@index([entrega_id])
+}
+
+// ==========================================
+// BLOQUE 5: AUTENTICACIÓN, INVITACIONES Y GOBERNANZA (Sprint 04)
+// ==========================================
+
+model SesionUsuario {
+  id                   String    @id @default(uuid())
+  usuario_id           String
+  familia_id           String
+  token_hash           String    @unique
+  recordar_dispositivo Boolean   @default(false)
+  user_agent           String?
+  ip_origen            String?
+  expira_en            DateTime  @db.Timestamptz()
+  revocado_en          DateTime? @db.Timestamptz()
+  reemplazado_por_id   String?
+  fecha_creacion       DateTime  @default(now()) @db.Timestamptz()
+
+  usuario              Usuario   @relation(fields: [usuario_id], references: [id], onDelete: Cascade)
+
+  @@index([usuario_id, revocado_en])
+  @@index([familia_id])
+  @@index([expira_en])
+}
+
+model InvitacionUsuario {
+  id                      String               @id @default(uuid())
+  correo                  String
+  nombre_completo         String
+  rol                     RolUsuario
+  centro_id               String?
+  estado                  EstadoInvitacion     @default(PENDIENTE)
+  token_hash              String               @unique
+  expira_en               DateTime             @db.Timestamptz()
+  invitado_por_usuario_id String
+  usuario_creado_id       String?              @unique
+  fecha_creacion          DateTime             @default(now()) @db.Timestamptz()
+  fecha_aceptacion        DateTime?            @db.Timestamptz()
+  fecha_revocacion        DateTime?            @db.Timestamptz()
+
+  centro                  CentroUniversitario? @relation(fields: [centro_id], references: [id])
+  invitado_por            Usuario              @relation("InvitacionesEmitidas", fields: [invitado_por_usuario_id], references: [id])
+  usuario_creado          Usuario?             @relation("InvitacionUsuarioCreado", fields: [usuario_creado_id], references: [id])
+
+  @@index([correo, estado])
+  @@index([centro_id, estado])
+  @@index([expira_en])
+}
+
+model TokenRecuperacion {
+  id                        String    @id @default(uuid())
+  usuario_id                String
+  token_hash                String    @unique
+  expira_en                 DateTime  @db.Timestamptz()
+  usado_en                  DateTime? @db.Timestamptz()
+  solicitado_por_usuario_id String?
+  fecha_creacion            DateTime  @default(now()) @db.Timestamptz()
+
+  usuario                   Usuario   @relation("TokensRecuperacionUsuario", fields: [usuario_id], references: [id], onDelete: Cascade)
+  solicitado_por            Usuario?  @relation("TokensRecuperacionSolicitante", fields: [solicitado_por_usuario_id], references: [id])
+
+  @@index([usuario_id, usado_en])
+  @@index([expira_en])
+}
+
+model HistorialAsignacionCentro {
+  id                      String              @id @default(uuid())
+  usuario_id              String
+  centro_id               String
+  rol                     RolUsuario
+  fecha_inicio            DateTime            @default(now()) @db.Timestamptz()
+  fecha_fin               DateTime?           @db.Timestamptz()
+  motivo                  String?             @db.Text
+  asignado_por_usuario_id String?
+
+  usuario                 Usuario             @relation("HistorialUsuario", fields: [usuario_id], references: [id])
+  centro                  CentroUniversitario @relation(fields: [centro_id], references: [id])
+  asignado_por            Usuario?            @relation("AsignacionesRealizadas", fields: [asignado_por_usuario_id], references: [id])
+
+  @@index([usuario_id, fecha_fin])
+  @@index([centro_id, fecha_fin])
+}
+
+model BitacoraSeguridad {
+  id                  String               @id @default(uuid())
+  evento              TipoEventoSeguridad
+  actor_usuario_id    String?
+  objetivo_usuario_id String?
+  centro_id           String?
+  ip_origen           String?
+  user_agent          String?
+  detalles            Json?
+  fecha_evento        DateTime             @default(now()) @db.Timestamptz()
+
+  actor               Usuario?             @relation("BitacoraActor", fields: [actor_usuario_id], references: [id])
+  objetivo            Usuario?             @relation("BitacoraObjetivo", fields: [objetivo_usuario_id], references: [id])
+  centro              CentroUniversitario? @relation(fields: [centro_id], references: [id])
+
+  @@index([evento, fecha_evento])
+  @@index([actor_usuario_id])
+  @@index([objetivo_usuario_id])
 }

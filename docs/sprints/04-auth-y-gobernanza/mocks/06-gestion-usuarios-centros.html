@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIMA — Gestión de Usuarios y Centros</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="h-screen bg-slate-50 font-sans text-slate-800 overflow-hidden">
+  <!-- =========================================================================
+       RUTA FRONTEND: /jefa/usuarios  (Rol: JEFA — Permiso: GESTIONAR_PERSONAL_JURISDICCION)
+       Endpoints consumidos por FE-BFF:
+         - GET  /api/v1/personal/resumen                          (centros, titulares, auditores, sin centro, inhabilitados)
+         - GET  /api/v1/personal/invitaciones                     (invitaciones PENDIENTE de su jurisdicción)
+         - POST /api/v1/personal/invitaciones                     (emitir invitación)
+         - POST /api/v1/personal/invitaciones/:id/reenviar        (rotar token_hash + 72h)
+         - POST /api/v1/personal/invitaciones/:id/revocar         (estado -> REVOCADA)
+         - PATCH /api/v1/personal/usuarios/:id/centro             (asignar / trasladar / dejar sin centro)
+         - POST /api/v1/personal/contralores/intercambiar         (intercambio atómico A <-> B)
+         - POST /api/v1/personal/usuarios/:id/inhabilitar         (baja lógica con motivo_baja >= 10 chars)
+         - POST /api/v1/personal/usuarios/:id/reactivar           (estado -> ACTIVO, centro opcional)
+         - POST /api/v1/personal/usuarios/:id/enviar-recuperacion (enlace temporal 30 min)
+         - GET  /api/v1/personal/usuarios/:id/historial-centros   (carga lazy de HistorialAsignacionCentro)
+       Regla regional: todas las fechas en UI con formato DD/MM/AAAA (America/Mexico_City).
+       ========================================================================= -->
+
+  <div class="flex h-screen overflow-hidden">
+
+    <!-- SIDEBAR SIMA (Orden oficial: Dashboard -> Actividades -> POA -> Usuarios) -->
+    <aside class="w-36 bg-white border-r border-slate-200 flex flex-col shrink-0 z-20 shadow-[4px_0_24px_rgba(0,0,0,0.02)]">
+      <div class="py-6 px-2 flex flex-col items-center border-b border-slate-100">
+        <div class="w-16 h-16 rounded-2xl bg-[#15274D] p-2.5 flex items-center justify-center shadow-md mb-2.5">
+          <!-- En Next.js: <img src="/logo.png" alt="Logo SIMA" /> con fallback -->
+          <svg viewBox="0 0 64 64" class="w-full h-full" fill="none" aria-hidden="true">
+            <circle cx="28" cy="28" r="20" fill="#A61C3C" stroke="#E2E8F0" stroke-width="4"/>
+            <rect x="17" y="16" width="6" height="24" rx="1" fill="#FFFFFF"/>
+            <rect x="25" y="13" width="6" height="27" rx="1" fill="#15274D"/>
+            <rect x="33" y="10" width="6" height="30" rx="1" fill="#E5A93B"/>
+            <path d="M43 43L56 56" stroke="#E5A93B" stroke-width="7" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <span class="text-[11px] font-black text-[#15274D] tracking-tight leading-snug text-center">
+          Sistema Integral de<br>Monitoreo de Auditorías
+        </span>
+      </div>
+
+      <nav class="flex-1 overflow-y-auto py-5 px-3 space-y-3" aria-label="Navegación principal">
+        <a href="/jefa/dashboard" class="flex flex-col items-center justify-center py-3 px-2 text-slate-400 hover:bg-slate-50 hover:text-indigo-600 rounded-xl transition-all">
+          <svg class="w-7 h-7 mb-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
+          </svg>
+          <span class="text-[11px] font-medium">Dashboard</span>
+        </a>
+        <a href="/jefa/actividades" class="flex flex-col items-center justify-center py-3 px-2 text-slate-400 hover:bg-slate-50 hover:text-indigo-600 rounded-xl transition-all">
+          <svg class="w-7 h-7 mb-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+          </svg>
+          <span class="text-[11px] font-medium">Actividades</span>
+        </a>
+        <a href="/jefa/poa" class="flex flex-col items-center justify-center py-3 px-2 text-slate-400 hover:bg-slate-50 hover:text-indigo-600 rounded-xl transition-all">
+          <svg class="w-7 h-7 mb-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2"/>
+          </svg>
+          <span class="text-[11px] font-medium">POA</span>
+        </a>
+        <a href="/jefa/usuarios" aria-current="page" class="flex flex-col items-center justify-center py-3.5 px-2 bg-indigo-50 text-indigo-700 rounded-xl">
+          <svg class="w-7 h-7 mb-1.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>
+          </svg>
+          <span class="text-[11px] font-bold">Usuarios</span>
+        </a>
+      </nav>
+    </aside>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <div class="flex-1 flex flex-col min-w-0 bg-slate-50/50">
+      <header class="h-20 px-8 md:px-10 bg-white border-b border-slate-200 flex items-center justify-between shrink-0 z-10">
+        <div>
+          <h1 class="text-xl font-black text-[#15274D] tracking-tight">Gestión de Usuarios y Centros</h1>
+          <p class="text-xs text-slate-500 mt-0.5">Administra invitaciones, asignaciones por plantel, rotaciones bienales y vigencia de cuentas.</p>
+        </div>
+
+        <!-- Trigger de Perfil (detalle del dropdown en 07-perfil-y-cambiar-password.html) -->
+        <button type="button" title="Abrir menú de perfil y sesión (ver mock 07)"
+          class="flex items-center gap-3 pl-4 border-l border-slate-200 hover:opacity-85 transition-opacity text-left">
+          <div class="text-right hidden sm:block">
+            <p class="text-sm font-bold text-slate-800">Mtra. Elena Vázquez</p>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Jefa de Auditoría</p>
+          </div>
+          <div class="w-10 h-10 rounded-full bg-indigo-50 border-2 border-indigo-100 flex items-center justify-center text-indigo-700 font-black text-xs">EV</div>
+        </button>
+      </header>
+
+      <main class="flex-1 overflow-y-auto p-6 md:p-10">
+        <div class="max-w-[1500px] mx-auto space-y-6">
+
+          <!-- [SOLO MOCK — NO IMPLEMENTAR EN NEXT.JS] Selector de escenarios borde -->
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-100/90 border border-slate-200 rounded-xl px-3.5 py-2 text-[11px]">
+            <span class="font-bold text-slate-500 uppercase tracking-wider">Vista previa de escenarios:</span>
+            <div class="flex flex-wrap items-center gap-1 font-bold">
+              <button type="button" data-escenario="normal" onclick="aplicarEscenario('normal')" class="esc-btn px-2.5 py-1 rounded-lg bg-white text-[#15274D] shadow-sm">Datos completos</button>
+              <button type="button" data-escenario="pocos_titulares" onclick="aplicarEscenario('pocos_titulares')" class="esc-btn px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800">< 2 Titulares</button>
+              <button type="button" data-escenario="vacio" onclick="aplicarEscenario('vacio')" class="esc-btn px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800">Pestaña vacía</button>
+              <button type="button" data-escenario="sin_resultados" onclick="aplicarEscenario('sin_resultados')" class="esc-btn px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800">Búsqueda sin resultados</button>
+            </div>
+          </div>
+
+          <!-- Toast de feedback tras mutaciones -->
+          <div id="toast-feedback" role="status" aria-live="polite"
+               class="hidden rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs text-emerald-900 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/>
+              </svg>
+              <span id="toast-texto" class="font-semibold"></span>
+            </div>
+            <button type="button" onclick="document.getElementById('toast-feedback').classList.add('hidden')" class="text-emerald-700 hover:text-emerald-950 font-bold">✕</button>
+          </div>
+
+          <!-- Barra de Herramientas -->
+          <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="relative flex-1 max-w-md">
+              <svg class="w-5 h-5 text-slate-400 absolute left-3.5 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+              </svg>
+              <input id="input-busqueda" type="text" oninput="filtrarBusqueda()" placeholder="Buscar por nombre, correo o clave de centro..."
+                class="w-full pl-11 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+              <!-- Deshabilitado automáticamente cuando la Jefa tiene menos de 2 centros con titular activo -->
+              <button id="btn-intercambio-global" type="button" onclick="abrirModalIntercambio()"
+                title="Intercambiar dos Contralores Titulares activos de tu jurisdicción"
+                class="px-4 py-2.5 text-xs font-bold text-[#15274D] bg-slate-100 hover:bg-slate-200/80 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed border border-slate-200 rounded-xl transition-colors flex items-center gap-2">
+                <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
+                </svg>
+                Intercambio Bienal (A ↔ B)
+              </button>
+
+              <button type="button" onclick="abrirModalInvitar()"
+                class="px-5 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors shadow-md shadow-indigo-200 flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
+                </svg>
+                Invitar Usuario
+              </button>
+            </div>
+          </div>
+
+          <!-- PESTAÑAS DE NAVEGACIÓN -->
+          <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-1" role="tablist">
+            <button type="button" role="tab" id="tab-centros" aria-selected="true" onclick="seleccionarTab('centros')"
+              class="px-4 py-2.5 text-xs font-bold rounded-t-xl border-b-2 border-indigo-600 text-indigo-700 bg-white">
+              Centros y Titulares <span id="count-centros" class="ml-1.5 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">3</span>
+            </button>
+            <button type="button" role="tab" id="tab-invitaciones" aria-selected="false" onclick="seleccionarTab('invitaciones')"
+              class="px-4 py-2.5 text-xs font-bold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+              Invitaciones Pendientes <span id="count-invitaciones" class="ml-1.5 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">2</span>
+            </button>
+            <button type="button" role="tab" id="tab-otros" aria-selected="false" onclick="seleccionarTab('otros')"
+              class="px-4 py-2.5 text-xs font-bold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+              Sin Centro e Inhabilitados <span id="count-otros" class="ml-1.5 px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">2</span>
+            </button>
+          </div>
+
+          <!-- ===============================================================
+               PESTAÑA 1: CENTROS Y TITULARES
+               =============================================================== -->
+          <section id="panel-centros" class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <!-- CUCEI (Con Titular + 2 Auditores) -->
+            <article data-search="cucei ciencias exactas braulio vicente" class="centro-card bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden flex flex-col justify-between">
+              <div>
+                <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <span class="bg-[#15274D] text-white px-3 py-1 rounded-lg text-xs font-bold tracking-wider">CUCEI</span>
+                    <h3 class="font-bold text-slate-800 text-sm truncate">Centro Universitario de Ciencias Exactas e Ingenierías</h3>
+                  </div>
+                  <span class="shrink-0 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">Con Titular</span>
+                </div>
+                <div class="p-6 flex items-start gap-4">
+                  <div class="w-12 h-12 rounded-full bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700 font-black text-sm shrink-0">BV</div>
+                  <div class="flex-1 min-w-0">
+                    <p class="text-sm font-bold text-slate-800">Mtro. Braulio Vicente Rodríguez</p>
+                    <p class="text-xs text-slate-500 mt-0.5">braulio.vicente@academicos.udg.mx</p>
+                    <div class="mt-3 flex flex-wrap gap-2 text-[11px]">
+                      <span class="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md font-semibold">Contralor Titular</span>
+                      <span class="bg-slate-100 text-slate-600 px-2.5 py-1 rounded-md font-medium">Desde: 15/01/2026</span>
+                      <span class="bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-md font-bold">2 Auditores</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="px-6 py-3 bg-slate-50/70 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-3">
+                  <button type="button" onclick="abrirConfirmacion('recuperacion', 'Mtro. Braulio Vicente Rodríguez', 'braulio.vicente@academicos.udg.mx')"
+                    class="text-xs font-bold text-slate-500 hover:text-indigo-600">Enviar recuperación</button>
+                  <span class="text-slate-300">·</span>
+                  <button type="button" onclick="abrirModalHistorial('u2')"
+                    class="text-xs font-bold text-slate-500 hover:text-indigo-600">Ver historial</button>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="abrirModalIntercambio('cucei')"
+                    class="btn-intercambiar-card text-xs font-bold text-indigo-600 hover:bg-indigo-50 disabled:text-slate-300 disabled:hover:bg-transparent disabled:cursor-not-allowed px-3 py-1.5 rounded-lg">
+                    Intercambiar
+                  </button>
+                  <button type="button" onclick="abrirModalPlantel('cucei')"
+                    class="text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 px-3 py-1.5 rounded-lg">
+                    Gestionar Plantel
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <!-- CUVALLES (Con Titular + 1 Auditor) -->
+            <article data-search="cuvalles valles roberto corona" class="centro-card card-cuvalles bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden flex flex-col justify-between">
+              <div>
+                <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <span class="bg-indigo-600 text-white px-3 py-1 rounded-lg text-xs font-bold tracking-wider">CUVALLES</span>
+                    <h3 class="font-bold text-slate-800 text-sm truncate">Centro Universitario de los Valles</h3>
+                  </div>
+                  <span class="shrink-0 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">Con Titular</span>
+                </div>
+                <div class="p-6 flex items-start gap-4">
+                  <div class="w-12 h-12 rounded-full bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700 font-black text-sm shrink-0">RC</div>
+                  <div class="flex-1 min-w-0">
+                    <p class="text-sm font-bold text-slate-800">Lic. Roberto Corona Gómez</p>
+                    <p class="text-xs text-slate-500 mt-0.5">roberto.corona@academicos.udg.mx</p>
+                    <div class="mt-3 flex flex-wrap gap-2 text-[11px]">
+                      <span class="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md font-semibold">Contralor Titular</span>
+                      <span class="bg-slate-100 text-slate-600 px-2.5 py-1 rounded-md font-medium">Desde: 02/03/2026</span>
+                      <span class="bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-md font-bold">1 Auditor</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="px-6 py-3 bg-slate-50/70 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-3">
+                  <button type="button" onclick="abrirConfirmacion('recuperacion', 'Lic. Roberto Corona Gómez', 'roberto.corona@academicos.udg.mx')"
+                    class="text-xs font-bold text-slate-500 hover:text-indigo-600">Enviar recuperación</button>
+                  <span class="text-slate-300">·</span>
+                  <button type="button" onclick="abrirModalHistorial('u3')"
+                    class="text-xs font-bold text-slate-500 hover:text-indigo-600">Ver historial</button>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="abrirModalIntercambio('cuvalles')"
+                    class="btn-intercambiar-card text-xs font-bold text-indigo-600 hover:bg-indigo-50 disabled:text-slate-300 disabled:hover:bg-transparent disabled:cursor-not-allowed px-3 py-1.5 rounded-lg">
+                    Intercambiar
+                  </button>
+                  <button type="button" onclick="abrirModalPlantel('cuvalles')"
+                    class="text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 px-3 py-1.5 rounded-lg">
+                    Gestionar Plantel
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <!-- CUCEA (Vacante DE TITULAR, pero CON 1 AUDITOR ADSCRITO -> incluye Gestionar Plantel) -->
+            <article data-search="cucea economico administrativas vacante" class="centro-card bg-white border border-dashed border-slate-300 rounded-2xl shadow-sm overflow-hidden flex flex-col justify-between">
+              <div>
+                <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <span class="bg-slate-500 text-white px-3 py-1 rounded-lg text-xs font-bold tracking-wider">CUCEA</span>
+                    <h3 class="font-bold text-slate-700 text-sm truncate">Centro Universitario de Ciencias Económico Administrativas</h3>
+                  </div>
+                  <span class="shrink-0 text-[11px] font-bold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-200">Vacante</span>
+                </div>
+                <div class="p-6 text-center py-6 space-y-2">
+                  <p class="text-sm font-bold text-slate-600">Sin Contralor Titular asignado</p>
+                  <p class="text-xs text-slate-400">Asigna a un contralor registrado en SIMA o envía una invitación a un nuevo titular.</p>
+                  <div class="pt-1 flex justify-center">
+                    <span class="bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-md text-[11px] font-bold border border-indigo-100">
+                      1 Auditor adscrito
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <button type="button" onclick="abrirModalPlantel('cucea')"
+                  class="text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 px-3 py-2 rounded-xl transition-colors">
+                  Gestionar Plantel
+                </button>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="abrirModalAsignarPorCentro('CONTRALOR', 'cucea')"
+                    class="text-xs font-bold text-white bg-[#15274D] hover:bg-indigo-700 py-2 px-3.5 rounded-xl transition-colors">
+                    Asignar existente
+                  </button>
+                  <button type="button" onclick="abrirModalInvitar('CONTRALOR', 'cucea')"
+                    class="text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 py-2 px-3.5 rounded-xl border border-indigo-200 transition-colors">
+                    + Invitar nuevo
+                  </button>
+                </div>
+              </div>
+            </article>
+          </section>
+
+          <!-- ===============================================================
+               PESTAÑA 2: INVITACIONES PENDIENTES (Solo Reenviar / Revocar; sin enlace plano)
+               =============================================================== -->
+          <section id="panel-invitaciones" class="hidden bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <th class="px-6 py-3.5">Invitado</th>
+                    <th class="px-6 py-3.5">Rol</th>
+                    <th class="px-6 py-3.5">Centro Destino</th>
+                    <th class="px-6 py-3.5">Vigencia</th>
+                    <th class="px-6 py-3.5 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  <tr data-search="laura mendez cucea contralor" class="inv-row hover:bg-slate-50/60">
+                    <td class="px-6 py-4">
+                      <p class="font-bold text-slate-800">Mtra. Laura Méndez Ruiz</p>
+                      <p class="text-xs text-slate-500">laura.mendez@academicos.udg.mx</p>
+                    </td>
+                    <td class="px-6 py-4"><span class="px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 text-xs font-bold">CONTRALOR</span></td>
+                    <td class="px-6 py-4 font-bold text-slate-700">CUCEA</td>
+                    <td class="px-6 py-4 text-xs text-slate-500">Expira: <strong class="text-slate-700">26/12/2026</strong></td>
+                    <td class="px-6 py-4 text-right space-x-2 whitespace-nowrap">
+                      <button type="button" onclick="mostrarToast('Invitación reenviada a laura.mendez@academicos.udg.mx. El enlace anterior fue invalidado y la vigencia se reinició a 72 horas.')"
+                        class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold">Reenviar</button>
+                      <button type="button" onclick="abrirConfirmacion('revocar', 'Mtra. Laura Méndez Ruiz', 'laura.mendez@academicos.udg.mx')"
+                        class="px-3 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 text-xs font-bold">Revocar</button>
+                    </td>
+                  </tr>
+                  <tr data-search="diego morales cucei auditor" class="inv-row hover:bg-slate-50/60">
+                    <td class="px-6 py-4">
+                      <p class="font-bold text-slate-800">Lic. Diego Morales Soto</p>
+                      <p class="text-xs text-slate-500">diego.morales@academicos.udg.mx</p>
+                    </td>
+                    <td class="px-6 py-4"><span class="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-xs font-bold">AUDITOR</span></td>
+                    <td class="px-6 py-4 font-bold text-slate-700">CUCEI</td>
+                    <td class="px-6 py-4 text-xs text-slate-500">Expira: <strong class="text-slate-700">25/12/2026</strong></td>
+                    <td class="px-6 py-4 text-right space-x-2 whitespace-nowrap">
+                      <button type="button" onclick="mostrarToast('Invitación reenviada a diego.morales@academicos.udg.mx. El enlace anterior fue invalidado y la vigencia se reinició a 72 horas.')"
+                        class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold">Reenviar</button>
+                      <button type="button" onclick="abrirConfirmacion('revocar', 'Lic. Diego Morales Soto', 'diego.morales@academicos.udg.mx')"
+                        class="px-3 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 text-xs font-bold">Revocar</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- ===============================================================
+               PESTAÑA 3: SIN CENTRO E INHABILITADOS
+               =============================================================== -->
+          <section id="panel-otros" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Activo sin centro -->
+            <article data-search="sergio delgado cucea sin centro contralor" class="otro-card bg-white border border-amber-200 rounded-2xl p-6 shadow-sm flex flex-col justify-between gap-4">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <span class="inline-block px-2.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-800 mb-2">
+                    Activo · Sin centro asignado
+                  </span>
+                  <h4 class="text-sm font-bold text-slate-800">Mtro. Sergio Delgado Navarro</h4>
+                  <p class="text-xs text-slate-500">sergio.delgado@academicos.udg.mx</p>
+                  <p class="text-xs text-slate-500 mt-1">Último plantel: <strong class="text-slate-700">CUCEA</strong> (hasta 18/12/2026)</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 text-xs font-bold shrink-0">CONTRALOR</span>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                <div class="flex items-center gap-3">
+                  <button type="button" onclick="abrirConfirmacion('recuperacion', 'Mtro. Sergio Delgado Navarro', 'sergio.delgado@academicos.udg.mx')"
+                    class="text-xs font-bold text-slate-500 hover:text-indigo-600">Recuperación</button>
+                  <span class="text-slate-300">·</span>
+                  <button type="button" onclick="abrirModalHistorial('u1')"
+                    class="text-xs font-bold text-slate-500 hover:text-indigo-600">Ver historial</button>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="abrirModalInhabilitar('u1')"
+                    class="px-3 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 text-xs font-bold">Inhabilitar</button>
+                  <!-- Modo B (Usuario fijo -> elegir Centro destino) -->
+                  <button type="button" onclick="abrirModalAsignarPorUsuario('u1')"
+                    class="px-4 py-1.5 rounded-lg bg-[#15274D] text-white hover:bg-indigo-700 text-xs font-bold">Asignar a Centro</button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Inhabilitado -->
+            <article data-search="patricia herrera inhabilitado baja contralor" class="otro-card bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col justify-between gap-4 opacity-95">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <span class="inline-block px-2.5 py-0.5 rounded-md bg-red-50 border border-red-200 text-[11px] font-bold text-red-700 mb-2">
+                    Inhabilitado · Baja: 10/11/2026
+                  </span>
+                  <h4 class="text-sm font-bold text-slate-800">Lic. Patricia Herrera Ríos</h4>
+                  <p class="text-xs text-slate-500">patricia.herrera@academicos.udg.mx</p>
+                  <p class="text-xs text-slate-500 mt-2 italic">"Cambio de adscripción fuera de la red de contralorías."</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 text-xs font-bold shrink-0">CONTRALOR</span>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="abrirModalHistorial('u4')"
+                  class="text-xs font-bold text-slate-500 hover:text-indigo-600">Ver historial preservado</button>
+                <button type="button" onclick="abrirModalReactivar('u4')"
+                  class="px-4 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-bold">Reactivar Cuenta</button>
+              </div>
+            </article>
+          </section>
+
+          <!-- ===============================================================
+               ESTADO VACÍO GENÉRICO (Por pestaña o por búsqueda sin coincidencias)
+               =============================================================== -->
+          <section id="panel-vacio" class="hidden bg-white border border-dashed border-slate-300 rounded-2xl p-12 text-center space-y-3">
+            <div class="mx-auto w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/>
+              </svg>
+            </div>
+            <h3 id="vacio-titulo" class="text-base font-black text-[#15274D]">Sin registros en esta sección</h3>
+            <p id="vacio-desc" class="text-xs text-slate-500 max-w-md mx-auto">No hay elementos que mostrar por el momento.</p>
+            <div id="vacio-accion" class="pt-2"></div>
+          </section>
+
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       OVERLAY GLOBAL DE MODALES (backdrop blur + cierre por click fuera o ESC)
+       ========================================================================= -->
+  <div id="modal-overlay" role="dialog" aria-modal="true"
+       onclick="if(event.target === this) cerrarModales()"
+       class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+
+    <!-- =======================================================================
+         MODAL 1: ASIGNAR / TRASLADAR CENTRO (BIDIRECCIONAL)
+         - Modo A (centro-fijo):   centro destino fijo -> elegir usuario existente
+         - Modo B (usuario-fijo):  usuario fijo -> elegir centro destino (o sin centro)
+         Endpoint: PATCH /api/v1/personal/usuarios/:usuarioId/centro
+         ======================================================================= -->
+    <div id="modal-asignar" class="hidden bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden">
+      <div class="px-7 py-5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="asig-badge" class="bg-[#15274D] text-white px-2.5 py-0.5 rounded-md text-xs font-bold">CUCEA</span>
+            <h2 id="asig-titulo" class="text-lg font-black text-[#15274D]">Asignar usuario existente</h2>
+          </div>
+          <p id="asig-subtitulo" class="text-xs text-slate-500 mt-0.5">Vincula a un usuario ya registrado en SIMA a este plantel.</p>
+        </div>
+        <button type="button" onclick="cerrarModales()" aria-label="Cerrar" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg">✕</button>
+      </div>
+
+      <form class="p-7 space-y-4" onsubmit="event.preventDefault(); cerrarModales(); mostrarToast('Adscripción actualizada con efecto inmediato. Se registró el movimiento en el historial.');">
+        <!-- Modo A: selector de usuario -->
+        <div id="asig-bloque-usuario">
+          <label for="asig-usuario" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Seleccionar usuario *</label>
+          <select id="asig-usuario" onchange="actualizarAvisoAsignacion()"
+            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+        </div>
+
+        <!-- Modo B: tarjeta de usuario fijo + selector de centro destino -->
+        <div id="asig-bloque-centro" class="hidden space-y-4">
+          <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <p id="asig-u-nombre" class="text-sm font-bold text-slate-800"></p>
+              <p id="asig-u-detalle" class="text-xs text-slate-500"></p>
+            </div>
+            <span id="asig-u-rol" class="px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 text-xs font-bold"></span>
+          </div>
+          <div>
+            <label for="asig-centro-destino" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Centro Universitario destino *</label>
+            <select id="asig-centro-destino" onchange="actualizarAvisoAsignacion()"
+              class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+          </div>
+        </div>
+
+        <div id="asig-aviso" class="rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900"></div>
+
+        <div>
+          <label for="asig-motivo" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Motivo del movimiento (opcional)</label>
+          <input id="asig-motivo" type="text" placeholder="Ej. Cobertura de vacante por rotación bienal"
+            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none" />
+        </div>
+
+        <div class="pt-3 border-t border-slate-100 flex justify-end gap-3">
+          <button type="button" onclick="cerrarModales()" class="px-5 py-2.5 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Cancelar</button>
+          <button type="submit" class="px-6 py-2.5 text-xs font-bold text-white bg-[#15274D] hover:bg-indigo-700 rounded-xl shadow-md">Confirmar movimiento</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- =======================================================================
+         MODAL 2: INVITAR NUEVO USUARIO (POST /api/v1/personal/invitaciones)
+         Incluye preview de conflictos 409/400 para FE-UI/FE-BFF
+         ======================================================================= -->
+    <div id="modal-invitar" class="hidden bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden">
+      <div class="px-7 py-5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-black text-[#15274D]">Invitar nuevo usuario</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Se enviará un enlace de activación válido por 72 horas.</p>
+        </div>
+        <button type="button" onclick="cerrarModales()" aria-label="Cerrar" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg">✕</button>
+      </div>
+
+      <form class="p-7 space-y-4" onsubmit="event.preventDefault(); cerrarModales(); mostrarToast('Invitación enviada por correo electrónico. Vigencia: 72 horas.');">
+        <!-- [SOLO MOCK] Simulador de errores del backend en invitación -->
+        <div class="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 text-[10px] font-bold">
+          <span class="px-1.5 text-slate-400">Preview error:</span>
+          <button type="button" onclick="simularErrorInvitacion('none')" class="px-2 py-0.5 rounded bg-white text-slate-700 shadow-sm">Ninguno</button>
+          <button type="button" onclick="simularErrorInvitacion('inactivo')" class="px-2 py-0.5 rounded text-slate-600 hover:bg-white">409 Inactivo</button>
+          <button type="button" onclick="simularErrorInvitacion('pendiente')" class="px-2 py-0.5 rounded text-slate-600 hover:bg-white">409 Pendiente</button>
+          <button type="button" onclick="simularErrorInvitacion('dominio')" class="px-2 py-0.5 rounded text-slate-600 hover:bg-white">400 Dominio</button>
+        </div>
+
+        <!-- 409 USUARIO_EXISTENTE_INACTIVO -->
+        <div id="err-inv-inactivo" role="alert" class="hidden rounded-xl bg-amber-50 border border-amber-300 p-3.5 text-xs text-amber-950 space-y-2">
+          <p><strong>Cuenta existente dada de baja:</strong> ya existe una cuenta inhabilitada con este correo. Reactívala para conservar su historial operativo.</p>
+          <button type="button" onclick="abrirModalReactivar('u4')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700">
+            Ir a Reactivar Cuenta
+          </button>
+        </div>
+
+        <!-- 409 INVITACION_PENDIENTE_EXISTENTE -->
+        <div id="err-inv-pendiente" role="alert" class="hidden rounded-xl bg-amber-50 border border-amber-300 p-3.5 text-xs text-amber-950">
+          <strong>Invitación ya pendiente:</strong> este correo ya tiene una invitación vigente. Usa <em>Reenviar</em> o <em>Revocar</em> en la pestaña de Invitaciones Pendientes.
+        </div>
+
+        <!-- 400 DOMINIO_CORREO_NO_PERMITIDO -->
+        <div id="err-inv-dominio" role="alert" class="hidden rounded-xl bg-red-50 border border-red-200 p-3.5 text-xs text-red-900">
+          <strong>Dominio no permitido:</strong> el correo debe pertenecer a un dominio institucional autorizado (ej. <code>@academicos.udg.mx</code>).
+        </div>
+
+        <div>
+          <label for="inv-nombre-in" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Nombre completo *</label>
+          <input id="inv-nombre-in" type="text" required placeholder="Ej. Mtra. Laura Méndez Ruiz"
+            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none" />
+        </div>
+        <div>
+          <label for="inv-correo-in" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Correo institucional *</label>
+          <input id="inv-correo-in" type="email" required placeholder="usuario@academicos.udg.mx"
+            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="inv-rol" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Rol *</label>
+            <select id="inv-rol" onchange="actualizarCentrosPorRol()"
+              class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+              <option value="CONTRALOR">Contralor Titular</option>
+              <option value="AUDITOR">Auditor Auxiliar</option>
+            </select>
+          </div>
+          <div>
+            <label for="inv-centro" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Centro Universitario</label>
+            <select id="inv-centro"
+              class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+          </div>
+        </div>
+        <p id="inv-ayuda-rol" class="text-[11px] text-slate-500 bg-slate-50 border border-slate-200/80 rounded-xl px-3.5 py-2.5"></p>
+        <div class="pt-3 border-t border-slate-100 flex justify-end gap-3">
+          <button type="button" onclick="cerrarModales()" class="px-5 py-2.5 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Cancelar</button>
+          <button type="submit" class="px-6 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-md">Enviar invitación</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- =======================================================================
+         MODAL 3: GESTIONAR PLANTEL (Soporta centros CON TITULAR y VACANTES)
+         ======================================================================= -->
+    <div id="modal-plantel" class="hidden bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden">
+      <div class="px-7 py-5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2.5">
+            <span id="plt-clave" class="bg-[#15274D] text-white px-2.5 py-0.5 rounded-md text-xs font-bold">CUCEI</span>
+            <h2 class="text-lg font-black text-[#15274D]">Gestión de Personal del Plantel</h2>
+          </div>
+          <p id="plt-nombre" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="cerrarModales()" aria-label="Cerrar" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg">✕</button>
+      </div>
+
+      <div class="p-7 space-y-6 max-h-[75vh] overflow-y-auto">
+        <!-- Bloque Contralor Titular (dinámico: ocupado o vacante) -->
+        <div class="space-y-3">
+          <h3 class="text-[11px] font-bold uppercase tracking-widest text-slate-400">Contralor Titular Vigente</h3>
+          <div id="plt-contralor-box"></div>
+        </div>
+
+        <!-- Bloque Auditores adscritos (siempre disponible incluso en centros vacantes) -->
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 id="plt-auditores-titulo" class="text-[11px] font-bold uppercase tracking-widest text-slate-400">Auditores Adscritos al Plantel</h3>
+            <div class="flex items-center gap-2">
+              <button id="plt-btn-asig-aud" type="button"
+                class="text-xs font-bold text-[#15274D] bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg">Asignar existente</button>
+              <button id="plt-btn-inv-aud" type="button"
+                class="text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg">+ Invitar Auditor</button>
+            </div>
+          </div>
+          <div id="plt-auditores-list" class="space-y-2.5"></div>
+        </div>
+      </div>
+
+      <div class="px-7 py-4 bg-slate-50 border-t border-slate-100 flex justify-end">
+        <button type="button" onclick="cerrarModales()" class="px-5 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Cerrar</button>
+      </div>
+    </div>
+
+    <!-- =======================================================================
+         MODAL 4: INTERCAMBIO BIENAL (A <-> B)
+         Endpoint: POST /api/v1/personal/contralores/intercambiar
+         ======================================================================= -->
+    <div id="modal-intercambio" class="hidden bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-xl overflow-hidden">
+      <div class="px-7 py-5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <span class="inline-block px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold uppercase tracking-wider mb-1">Rotación Bienal</span>
+          <h2 class="text-lg font-black text-[#15274D]">Intercambio directo de Contralores</h2>
+        </div>
+        <button type="button" onclick="cerrarModales()" aria-label="Cerrar" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg">✕</button>
+      </div>
+
+      <form class="p-7 space-y-5" onsubmit="event.preventDefault(); cerrarModales(); mostrarToast('Intercambio A ↔ B ejecutado de forma atómica. Las sesiones activas fueron actualizadas.');">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+            <label for="sel-a" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">Contralor A</label>
+            <select id="sel-a" onchange="actualizarIntercambio()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold">
+              <option value="cucei">CUCEI — Mtro. Braulio Vicente</option>
+              <option value="cuvalles">CUVALLES — Lic. Roberto Corona</option>
+            </select>
+            <p id="dest-a" class="text-[11px] text-indigo-700 font-bold"></p>
+          </div>
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+            <label for="sel-b" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">Contralor B</label>
+            <select id="sel-b" onchange="actualizarIntercambio()" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold">
+              <option value="cucei">CUCEI — Mtro. Braulio Vicente</option>
+              <option value="cuvalles" selected>CUVALLES — Lic. Roberto Corona</option>
+            </select>
+            <p id="dest-b" class="text-[11px] text-indigo-700 font-bold"></p>
+          </div>
+        </div>
+
+        <p id="error-intercambio" role="alert" class="hidden text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2">
+          Debes seleccionar dos contralores distintos para realizar el intercambio.
+        </p>
+
+        <div class="rounded-xl bg-indigo-50/70 border border-indigo-100 p-3.5 text-xs text-indigo-900">
+          Los POAs, evidencias y <strong>auditores</strong> permanecen en su Centro Universitario original. Ambos contralores cambiarán de visibilidad al instante.
+        </div>
+
+        <div>
+          <label for="int-motivo" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Motivo de la rotación (opcional)</label>
+          <input id="int-motivo" type="text" placeholder="Ej. Rotación bienal ordinaria 2026–2028"
+            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none" />
+        </div>
+
+        <div class="pt-2 flex justify-end gap-3">
+          <button type="button" onclick="cerrarModales()" class="px-5 py-2.5 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Cancelar</button>
+          <button id="btn-confirmar-intercambio" type="submit"
+            class="px-6 py-2.5 text-xs font-bold text-white bg-[#15274D] disabled:bg-slate-300 hover:bg-indigo-700 rounded-xl shadow-md">
+            Confirmar intercambio A ↔ B
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- =======================================================================
+         MODAL 5: INHABILITAR CUENTA (UNIFICADO — Contralor, Auditor y Sin Centro)
+         Endpoint: POST /api/v1/personal/usuarios/:usuarioId/inhabilitar
+         Payload:  { motivo_baja: string (>= 10 chars) }
+         ======================================================================= -->
+    <div id="modal-inhabilitar" class="hidden bg-white border border-red-200 rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden">
+      <div class="px-7 py-5 bg-red-50 border-b border-red-100 flex items-center justify-between">
+        <div>
+          <span class="inline-block px-2 py-0.5 rounded bg-red-100 text-red-800 text-[10px] font-bold uppercase tracking-wider mb-1">Baja lógica auditable</span>
+          <h2 class="text-lg font-black text-red-950">Inhabilitar cuenta de usuario</h2>
+        </div>
+        <button type="button" onclick="cerrarModales()" aria-label="Cerrar" class="text-red-400 hover:text-red-700 p-1.5 rounded-lg">✕</button>
+      </div>
+
+      <form class="p-7 space-y-4" onsubmit="event.preventDefault(); cerrarModales(); mostrarToast('Cuenta inhabilitada. Sesiones revocadas e historial operativo preservado.');">
+        <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <p id="inh-nombre" class="text-sm font-bold text-slate-800"></p>
+            <p id="inh-detalle" class="text-xs text-slate-500"></p>
+          </div>
+          <span id="inh-rol" class="px-2.5 py-1 rounded-md bg-slate-200 text-slate-700 text-xs font-bold"></span>
+        </div>
+
+        <div class="rounded-xl bg-red-50/70 border border-red-200 p-3.5 text-xs text-red-900 space-y-1">
+          <p class="font-bold">Efectos inmediatos:</p>
+          <p>• Se revocarán todas las sesiones activas del usuario al instante.</p>
+          <p>• Se liberará su asignación actual de Centro Universitario.</p>
+          <p>• Su historial de entregas, dictámenes y adscripciones permanecerá intacto.</p>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="motivo-baja" class="block text-xs font-bold uppercase tracking-wider text-slate-700">Motivo institucional de baja *</label>
+            <span id="contador-baja" class="text-[11px] font-bold text-red-600">0 / 10 mín.</span>
+          </div>
+          <textarea id="motivo-baja" rows="3" required oninput="validarMotivoBaja()"
+            placeholder="Describe el motivo institucional de la baja (mínimo 10 caracteres)..."
+            class="w-full bg-white border border-red-300 focus:ring-2 focus:ring-red-400 rounded-xl p-3 text-sm outline-none resize-none"></textarea>
+        </div>
+
+        <div class="pt-2 flex justify-end gap-3">
+          <button type="button" onclick="cerrarModales()" class="px-5 py-2.5 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Cancelar</button>
+          <button id="btn-confirmar-baja" type="submit" disabled
+            class="px-6 py-2.5 text-xs font-bold text-white bg-red-600 disabled:bg-red-300 disabled:cursor-not-allowed hover:bg-red-700 rounded-xl shadow-md">
+            Confirmar inhabilitación
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- =======================================================================
+         MODAL 6: REACTIVAR CUENTA (POST /api/v1/personal/usuarios/:usuarioId/reactivar)
+         Payload: { centro_id: string | null, motivo?: string }
+         ======================================================================= -->
+    <div id="modal-reactivar" class="hidden bg-white border border-emerald-200 rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden">
+      <div class="px-7 py-5 bg-emerald-50 border-b border-emerald-100 flex items-center justify-between">
+        <div>
+          <span class="inline-block px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase tracking-wider mb-1">Conserva historial completo</span>
+          <h2 class="text-lg font-black text-emerald-950">Reactivar cuenta de usuario</h2>
+        </div>
+        <button type="button" onclick="cerrarModales()" aria-label="Cerrar" class="text-emerald-600 hover:text-emerald-900 p-1.5 rounded-lg">✕</button>
+      </div>
+
+      <form class="p-7 space-y-4" onsubmit="event.preventDefault(); cerrarModales(); mostrarToast('Cuenta reactivada correctamente conservando todo su historial previo.');">
+        <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <p id="rea-nombre" class="text-sm font-bold text-slate-800"></p>
+            <span id="rea-rol" class="px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-xs font-bold"></span>
+          </div>
+          <p id="rea-correo" class="text-xs text-slate-500"></p>
+          <div class="pt-2 border-t border-slate-200/80 text-xs text-slate-500">
+            <p><strong>Baja anterior:</strong> <span id="rea-baja-fecha"></span></p>
+            <p class="italic mt-0.5" id="rea-baja-motivo"></p>
+          </div>
+        </div>
+
+        <div>
+          <label for="rea-centro" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Asignar Centro Universitario al reactivar</label>
+          <select id="rea-centro"
+            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-500 outline-none"></select>
+          <p class="text-[11px] text-slate-500 mt-1.5">Puedes reactivarla en un centro disponible o dejarla en estado <em>Sin centro asignado</em>.</p>
+        </div>
+
+        <div>
+          <label for="rea-motivo" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Motivo de reactivación (opcional)</label>
+          <input id="rea-motivo" type="text" placeholder="Ej. Reincorporación al ciclo fiscal 2027"
+            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-500 outline-none" />
+        </div>
+
+        <div class="pt-2 flex justify-end gap-3">
+          <button type="button" onclick="cerrarModales()" class="px-5 py-2.5 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Cancelar</button>
+          <button type="submit" class="px-6 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-md">Confirmar reactivación</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- =======================================================================
+         MODAL 7: HISTORIAL DE ADSCRIPCIONES (Carga lazy)
+         Endpoint: GET /api/v1/personal/usuarios/:usuarioId/historial-centros
+         ======================================================================= -->
+    <div id="modal-historial" class="hidden bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-xl overflow-hidden">
+      <div class="px-7 py-5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <span class="inline-block px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold uppercase tracking-wider mb-1">Trazabilidad inmutable</span>
+          <h2 class="text-lg font-black text-[#15274D]">Historial de adscripciones</h2>
+          <p id="hist-usuario" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="cerrarModales()" aria-label="Cerrar" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg">✕</button>
+      </div>
+
+      <div class="p-7 max-h-[65vh] overflow-y-auto">
+        <div id="hist-timeline" class="relative border-l-2 border-slate-200 ml-2.5 space-y-6"></div>
+      </div>
+
+      <div class="px-7 py-4 bg-slate-50 border-t border-slate-100 flex justify-end">
+        <button type="button" onclick="cerrarModales()" class="px-5 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Cerrar</button>
+      </div>
+    </div>
+
+    <!-- =======================================================================
+         MODAL 8: CONFIRMACIÓN DE ACCIÓN SENSIBLE
+         Usado por: Enviar recuperación | Revocar invitación | Dejar sin centro
+         ======================================================================= -->
+    <div id="modal-confirmar" class="hidden bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div id="conf-header" class="px-7 py-5 bg-amber-50 border-b border-amber-100 flex items-center justify-between">
+        <h2 id="conf-titulo" class="text-base font-black text-slate-900">Confirmar acción</h2>
+        <button type="button" onclick="cerrarModales()" aria-label="Cerrar" class="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg">✕</button>
+      </div>
+      <div class="p-7 space-y-4">
+        <p id="conf-mensaje" class="text-sm text-slate-600 leading-relaxed"></p>
+        <div class="pt-2 flex justify-end gap-3">
+          <button type="button" onclick="cerrarModales()" class="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">Cancelar</button>
+          <button id="conf-btn-ok" type="button" class="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-md">Confirmar</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const CENTROS = {
+      cucei: {
+        id: 'cucei', clave: 'CUCEI', nombre: 'Centro Universitario de Ciencias Exactas e Ingenierías',
+        contralorId: 'u2',
+        auditoresIds: ['a1', 'a2'],
+      },
+      cuvalles: {
+        id: 'cuvalles', clave: 'CUVALLES', nombre: 'Centro Universitario de los Valles',
+        contralorId: 'u3',
+        auditoresIds: ['a3'],
+      },
+      cucea: {
+        id: 'cucea', clave: 'CUCEA', nombre: 'Centro Universitario de Ciencias Económico Administrativas',
+        contralorId: null,
+        auditoresIds: ['a4'],
+      },
+    };
+
+    const USUARIOS = {
+      u1: {
+        id: 'u1', iniciales: 'SD', nombre: 'Mtro. Sergio Delgado Navarro', correo: 'sergio.delgado@academicos.udg.mx',
+        rol: 'CONTRALOR', estado: 'ACTIVO', centroId: null,
+        historial: [
+          { centro: 'CUCEA', rol: 'CONTRALOR', inicio: '10/01/2024', fin: '18/12/2026', motivo: 'Desasignación temporal previa a rotación bienal', por: 'Mtra. Elena Vázquez' },
+          { centro: 'CUVALLES', rol: 'CONTRALOR', inicio: '01/02/2022', fin: '09/01/2024', motivo: 'Rotación bienal 2024', por: 'Mtra. Elena Vázquez' },
+        ],
+      },
+      u2: {
+        id: 'u2', iniciales: 'BV', nombre: 'Mtro. Braulio Vicente Rodríguez', correo: 'braulio.vicente@academicos.udg.mx',
+        rol: 'CONTRALOR', estado: 'ACTIVO', centroId: 'cucei',
+        historial: [
+          { centro: 'CUCEI', rol: 'CONTRALOR', inicio: '15/01/2026', fin: null, motivo: 'Asignación vigente por rotación', por: 'Mtra. Elena Vázquez' },
+          { centro: 'CUCEA', rol: 'CONTRALOR', inicio: '12/01/2024', fin: '14/01/2026', motivo: 'Rotación bienal 2026', por: 'Mtra. Elena Vázquez' },
+        ],
+      },
+      u3: {
+        id: 'u3', iniciales: 'RC', nombre: 'Lic. Roberto Corona Gómez', correo: 'roberto.corona@academicos.udg.mx',
+        rol: 'CONTRALOR', estado: 'ACTIVO', centroId: 'cuvalles',
+        historial: [
+          { centro: 'CUVALLES', rol: 'CONTRALOR', inicio: '02/03/2026', fin: null, motivo: 'Alta por invitación oficial', por: 'Mtra. Elena Vázquez' },
+        ],
+      },
+      u4: {
+        id: 'u4', iniciales: 'PH', nombre: 'Lic. Patricia Herrera Ríos', correo: 'patricia.herrera@academicos.udg.mx',
+        rol: 'CONTRALOR', estado: 'INACTIVO', centroId: null,
+        fechaBaja: '10/11/2026', motivoBaja: 'Cambio de adscripción fuera de la red de contralorías.',
+        historial: [
+          { centro: 'CUCEI', rol: 'CONTRALOR', inicio: '15/01/2024', fin: '10/11/2026', motivo: 'Cambio de adscripción fuera de la red de contralorías.', por: 'Mtra. Elena Vázquez' },
+        ],
+      },
+      a1: {
+        id: 'a1', iniciales: 'AG', nombre: 'Lic. Auditor Auxiliar Gómez', correo: 'auditor.auxiliar@academicos.udg.mx',
+        rol: 'AUDITOR', estado: 'ACTIVO', centroId: 'cucei',
+        historial: [
+          { centro: 'CUCEI', rol: 'AUDITOR', inicio: '20/01/2026', fin: null, motivo: 'Alta inicial del plantel', por: 'Mtra. Elena Vázquez' },
+        ],
+      },
+      a2: {
+        id: 'a2', iniciales: 'SR', nombre: 'Lic. Sofía Ramírez Torres', correo: 'sofia.ramirez@academicos.udg.mx',
+        rol: 'AUDITOR', estado: 'ACTIVO', centroId: 'cucei',
+        historial: [
+          { centro: 'CUCEI', rol: 'AUDITOR', inicio: '04/02/2026', fin: null, motivo: 'Refuerzo de equipo auditor', por: 'Mtra. Elena Vázquez' },
+        ],
+      },
+      a3: {
+        id: 'a3', iniciales: 'CP', nombre: 'Lic. Carlos Peña Morales', correo: 'carlos.pena@academicos.udg.mx',
+        rol: 'AUDITOR', estado: 'ACTIVO', centroId: 'cuvalles',
+        historial: [
+          { centro: 'CUVALLES', rol: 'AUDITOR', inicio: '11/03/2026', fin: null, motivo: 'Alta por invitación oficial', por: 'Mtra. Elena Vázquez' },
+        ],
+      },
+      a4: {
+        id: 'a4', iniciales: 'MR', nombre: 'Lic. Mariana Ríos Salgado', correo: 'mariana.rios@academicos.udg.mx',
+        rol: 'AUDITOR', estado: 'ACTIVO', centroId: 'cucea',
+        historial: [
+          { centro: 'CUCEA', rol: 'AUDITOR', inicio: '01/02/2025', fin: null, motivo: 'Permanece adscrita durante vacancia de titular', por: 'Mtra. Elena Vázquez' },
+        ],
+      },
+    };
+
+    let tabActiva = 'centros';
+    let escenarioActivo = 'normal';
+    let modoAsignacion = 'centro-fijo';
+    let rolAsignacionActual = 'CONTRALOR';
+    let centroAsignacionActual = 'cucea';
+    let usuarioAsignacionActual = null;
+
+    function mostrarToast(texto) {
+      const el = document.getElementById('toast-feedback');
+      document.getElementById('toast-texto').textContent = texto;
+      el.classList.remove('hidden');
+    }
+
+    function seleccionarTab(tab) {
+      tabActiva = tab;
+      ['centros', 'invitaciones', 'otros'].forEach((t) => {
+        const activo = t === tab;
+        document.getElementById('tab-' + t).setAttribute('aria-selected', String(activo));
+        document.getElementById('tab-' + t).className = activo
+          ? 'px-4 py-2.5 text-xs font-bold rounded-t-xl border-b-2 border-indigo-600 text-indigo-700 bg-white'
+          : 'px-4 py-2.5 text-xs font-bold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+      });
+      renderVisibilidadPaneles();
+    }
+
+    function renderVisibilidadPaneles() {
+      const vacio = document.getElementById('panel-vacio');
+      const query = document.getElementById('input-busqueda').value.trim().toLowerCase();
+
+      ['centros', 'invitaciones', 'otros'].forEach((t) => {
+        document.getElementById('panel-' + t).classList.toggle('hidden', t !== tabActiva);
+      });
+
+      if (escenarioActivo === 'vacio') {
+        document.getElementById('panel-' + tabActiva).classList.add('hidden');
+        vacio.classList.remove('hidden');
+        const textos = {
+          centros: ['Sin Centros Universitarios asignados', 'Aún no tienes centros bajo tu jurisdicción. Solicita a Contraloría General la asignación de planteles.', ''],
+          invitaciones: ['No hay invitaciones pendientes', 'Todas las invitaciones enviadas ya fueron aceptadas, revocadas o expiraron.', '<button type="button" onclick="abrirModalInvitar()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">+ Invitar Usuario</button>'],
+          otros: ['Sin usuarios pendientes ni bajas', 'Todo tu personal activo se encuentra asignado a un Centro Universitario.', ''],
+        };
+        document.getElementById('vacio-titulo').textContent = textos[tabActiva][0];
+        document.getElementById('vacio-desc').textContent = textos[tabActiva][1];
+        document.getElementById('vacio-accion').innerHTML = textos[tabActiva][2];
+        return;
+      }
+
+      if (escenarioActivo === 'sin_resultados') {
+        document.getElementById('panel-' + tabActiva).classList.add('hidden');
+        vacio.classList.remove('hidden');
+        document.getElementById('vacio-titulo').textContent = 'Sin coincidencias para tu búsqueda';
+        document.getElementById('vacio-desc').textContent = 'No encontramos centros, titulares ni registros que coincidan con el término ingresado.';
+        document.getElementById('vacio-accion').innerHTML = '<button type="button" onclick="aplicarEscenario(\'normal\')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Limpiar búsqueda</button>';
+        return;
+      }
+
+      vacio.classList.add('hidden');
+
+      // Filtro en vivo por texto
+      const selector = tabActiva === 'centros' ? '.centro-card' : tabActiva === 'invitaciones' ? '.inv-row' : '.otro-card';
+      const items = document.querySelectorAll(selector);
+      let visibles = 0;
+      items.forEach((item) => {
+        const ocultoPorEscenario = escenarioActivo === 'pocos_titulares' && item.classList.contains('card-cuvalles');
+        const coincide = !query || (item.dataset.search || '').includes(query);
+        const mostrar = !ocultoPorEscenario && coincide;
+        item.classList.toggle('hidden', !mostrar);
+        if (mostrar) visibles += 1;
+      });
+
+      if (visibles === 0) {
+        document.getElementById('panel-' + tabActiva).classList.add('hidden');
+        vacio.classList.remove('hidden');
+        document.getElementById('vacio-titulo').textContent = 'Sin coincidencias para "' + query + '"';
+        document.getElementById('vacio-desc').textContent = 'Intenta buscar por otra clave de plantel, nombre o correo electrónico.';
+        document.getElementById('vacio-accion').innerHTML = '<button type="button" onclick="document.getElementById(\'input-busqueda\').value=\'\'; filtrarBusqueda();" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Limpiar filtro</button>';
+      }
+    }
+
+    function filtrarBusqueda() {
+      if (escenarioActivo === 'sin_resultados') escenarioActivo = 'normal';
+      renderVisibilidadPaneles();
+    }
+
+    function aplicarEscenario(esc) {
+      escenarioActivo = esc;
+      if (esc === 'sin_resultados') {
+        document.getElementById('input-busqueda').value = 'CUALTOS';
+      } else {
+        document.getElementById('input-busqueda').value = '';
+      }
+
+      const deshabilitarIntercambio = esc === 'pocos_titulares' || esc === 'vacio';
+      const btnGlobal = document.getElementById('btn-intercambio-global');
+      btnGlobal.disabled = deshabilitarIntercambio;
+      btnGlobal.title = deshabilitarIntercambio
+        ? 'Se requieren al menos 2 centros con Contralor Titular activo para realizar un intercambio'
+        : 'Intercambiar dos Contralores Titulares activos de tu jurisdicción';
+
+      document.querySelectorAll('.btn-intercambiar-card').forEach((b) => {
+        b.disabled = deshabilitarIntercambio;
+        b.title = btnGlobal.title;
+      });
+
+      document.getElementById('count-centros').textContent = esc === 'vacio' ? '0' : esc === 'pocos_titulares' ? '2' : '3';
+      document.getElementById('count-invitaciones').textContent = esc === 'vacio' ? '0' : '2';
+      document.getElementById('count-otros').textContent = esc === 'vacio' ? '0' : '2';
+
+      document.querySelectorAll('.esc-btn').forEach((b) => {
+        const activo = b.dataset.escenario === esc;
+        b.className = activo
+          ? 'esc-btn px-2.5 py-1 rounded-lg bg-white text-[#15274D] shadow-sm'
+          : 'esc-btn px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800';
+      });
+
+      renderVisibilidadPaneles();
+    }
+
+    function mostrarSoloModal(id) {
+      document.getElementById('modal-overlay').classList.remove('hidden');
+      ['asignar', 'invitar', 'plantel', 'intercambio', 'inhabilitar', 'reactivar', 'historial', 'confirmar'].forEach((m) => {
+        document.getElementById('modal-' + m).classList.toggle('hidden', m !== id);
+      });
+    }
+
+    function cerrarModales() {
+      document.getElementById('modal-overlay').classList.add('hidden');
+    }
+
+    // --- MODAL INVITAR ---
+    function abrirModalInvitar(rolDefault, centroDefault) {
+      simularErrorInvitacion('none');
+      document.getElementById('inv-rol').value = rolDefault || 'CONTRALOR';
+      actualizarCentrosPorRol(centroDefault);
+      mostrarSoloModal('invitar');
+    }
+
+    function simularErrorInvitacion(tipo) {
+      ['inactivo', 'pendiente', 'dominio'].forEach((k) => {
+        document.getElementById('err-inv-' + k).classList.toggle('hidden', k !== tipo);
+      });
+    }
+
+    function actualizarCentrosPorRol(centroPre) {
+      const rol = document.getElementById('inv-rol').value;
+      const sel = document.getElementById('inv-centro');
+      sel.innerHTML = '';
+      Object.values(CENTROS).forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        const ocupado = Boolean(c.contralorId);
+        if (rol === 'CONTRALOR' && ocupado) {
+          opt.disabled = true;
+          opt.textContent = `${c.clave} (Ocupado — usar intercambio)`;
+        } else {
+          opt.textContent = ocupado ? c.clave : `${c.clave} (Vacante)`;
+        }
+        sel.appendChild(opt);
+      });
+      const sc = document.createElement('option');
+      sc.value = '';
+      sc.textContent = 'Sin centro asignado';
+      sel.appendChild(sc);
+      if (centroPre !== undefined) sel.value = centroPre;
+
+      document.getElementById('inv-ayuda-rol').textContent = rol === 'CONTRALOR'
+        ? 'Máximo 1 Contralor Titular activo por plantel. Los centros ocupados se bloquean automáticamente.'
+        : 'Un plantel puede tener múltiples Auditores Auxiliares activos simultáneamente.';
+    }
+
+    // --- MODAL ASIGNAR BIDIRECCIONAL ---
+    function abrirModalAsignarPorCentro(rol, centroId) {
+      modoAsignacion = 'centro-fijo';
+      rolAsignacionActual = rol;
+      centroAsignacionActual = centroId;
+      usuarioAsignacionActual = null;
+
+      const centro = CENTROS[centroId];
+      document.getElementById('asig-badge').textContent = centro.clave;
+      document.getElementById('asig-titulo').textContent = rol === 'CONTRALOR' ? 'Asignar Contralor existente' : 'Asignar Auditor existente';
+      document.getElementById('asig-subtitulo').textContent = `Selecciona un ${rol === 'CONTRALOR' ? 'Contralor' : 'Auditor'} activo para vincularlo a ${centro.clave}.`;
+      document.getElementById('asig-bloque-usuario').classList.remove('hidden');
+      document.getElementById('asig-bloque-centro').classList.add('hidden');
+
+      const sel = document.getElementById('asig-usuario');
+      sel.innerHTML = '';
+      Object.values(USUARIOS)
+        .filter((u) => u.estado === 'ACTIVO' && u.rol === rol && u.centroId !== centroId)
+        .forEach((u) => {
+          const opt = document.createElement('option');
+          opt.value = u.id;
+          const origen = u.centroId ? CENTROS[u.centroId].clave : '';
+          opt.dataset.origen = origen;
+          opt.textContent = origen
+            ? `${u.nombre} (Trasladar desde ${origen})`
+            : `${u.nombre} (Disponible · Sin centro)`;
+          sel.appendChild(opt);
+        });
+
+      actualizarAvisoAsignacion();
+      mostrarSoloModal('asignar');
+    }
+
+    function abrirModalAsignarPorUsuario(usuarioId) {
+      modoAsignacion = 'usuario-fijo';
+      const u = USUARIOS[usuarioId];
+      usuarioAsignacionActual = u;
+      rolAsignacionActual = u.rol;
+
+      document.getElementById('asig-badge').textContent = u.rol;
+      document.getElementById('asig-titulo').textContent = u.centroId ? 'Trasladar de Centro Universitario' : 'Asignar a Centro Universitario';
+      document.getElementById('asig-subtitulo').textContent = 'Elige el plantel destino para este usuario.';
+      document.getElementById('asig-bloque-usuario').classList.add('hidden');
+      document.getElementById('asig-bloque-centro').classList.remove('hidden');
+
+      document.getElementById('asig-u-nombre').textContent = u.nombre;
+      document.getElementById('asig-u-detalle').textContent = u.centroId
+        ? `Actualmente en ${CENTROS[u.centroId].clave} · ${u.correo}`
+        : `Sin centro asignado · ${u.correo}`;
+      document.getElementById('asig-u-rol').textContent = u.rol;
+
+      const sel = document.getElementById('asig-centro-destino');
+      sel.innerHTML = '';
+      Object.values(CENTROS).forEach((c) => {
+        if (c.id === u.centroId) return;
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        const ocupado = Boolean(c.contralorId);
+        if (u.rol === 'CONTRALOR' && ocupado) {
+          opt.disabled = true;
+          opt.textContent = `${c.clave} (Ocupado — usar intercambio A ↔ B)`;
+        } else {
+          opt.textContent = ocupado ? c.clave : `${c.clave} (Vacante)`;
+        }
+        sel.appendChild(opt);
+      });
+      if (u.centroId) {
+        const sc = document.createElement('option');
+        sc.value = '';
+        sc.textContent = 'Dejar sin centro asignado';
+        sel.appendChild(sc);
+      }
+
+      actualizarAvisoAsignacion();
+      mostrarSoloModal('asignar');
+    }
+
+    function actualizarAvisoAsignacion() {
+      const aviso = document.getElementById('asig-aviso');
+      if (modoAsignacion === 'centro-fijo') {
+        const sel = document.getElementById('asig-usuario');
+        const origen = sel.selectedOptions[0]?.dataset.origen;
+        aviso.innerHTML = origen
+          ? `<strong>Traslado con efecto inmediato:</strong> El usuario perderá acceso a <strong>${origen}</strong>${rolAsignacionActual === 'CONTRALOR' ? ' (que quedará vacante)' : ' (se desvinculará de POAs en borrador/devueltos)'} y pasará a operar en <strong>${CENTROS[centroAsignacionActual].clave}</strong>.`
+          : `<strong>Asignación limpia:</strong> El usuario está disponible sin plantel y obtendrá acceso inmediato a <strong>${CENTROS[centroAsignacionActual].clave}</strong>.`;
+      } else {
+        const destino = document.getElementById('asig-centro-destino').value;
+        const origen = usuarioAsignacionActual.centroId ? CENTROS[usuarioAsignacionActual.centroId].clave : null;
+        if (!destino) {
+          aviso.innerHTML = `<strong>Desasignación inmediata:</strong> El usuario perderá acceso a <strong>${origen}</strong> y pasará a la vista de transición <em>Sin Centro Asignado</em>.`;
+        } else if (origen) {
+          aviso.innerHTML = `<strong>Traslado con efecto inmediato:</strong> Saldrá de <strong>${origen}</strong> y obtendrá visibilidad inmediata sobre <strong>${CENTROS[destino].clave}</strong>.`;
+        } else {
+          aviso.innerHTML = `<strong>Asignación limpia:</strong> Obtendrá visibilidad inmediata sobre los POAs y actividades de <strong>${CENTROS[destino].clave}</strong>.`;
+        }
+      }
+    }
+
+    // --- MODAL GESTIONAR PLANTEL (Ocupado o Vacante) ---
+    function abrirModalPlantel(centroId) {
+      const c = CENTROS[centroId];
+      document.getElementById('plt-clave').textContent = c.clave;
+      document.getElementById('plt-nombre').textContent = c.nombre;
+
+      const cBox = document.getElementById('plt-contralor-box');
+      if (c.contralorId) {
+        const u = USUARIOS[c.contralorId];
+        cBox.innerHTML = `
+          <div class="bg-indigo-50/50 border border-indigo-100 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-3.5">
+              <div class="w-11 h-11 rounded-full bg-[#15274D] text-white font-bold text-xs flex items-center justify-center shrink-0">${u.iniciales}</div>
+              <div>
+                <p class="text-sm font-bold text-slate-800">${u.nombre}</p>
+                <p class="text-xs text-slate-500">${u.correo}</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="abrirModalHistorial('${u.id}')" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold">Historial</button>
+              <button type="button" onclick="abrirConfirmacion('sin_centro', '${u.nombre}', '${c.clave}')" class="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-800 hover:bg-amber-50 text-xs font-bold">Dejar sin centro</button>
+              <button type="button" onclick="abrirModalInhabilitar('${u.id}')" class="px-3 py-1.5 rounded-lg bg-red-600 text-white hover:bg-red-700 text-xs font-bold">Inhabilitar</button>
+            </div>
+          </div>`;
+      } else {
+        cBox.innerHTML = `
+          <div class="bg-amber-50/50 border border-dashed border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <p class="text-sm font-bold text-amber-950">Ranura de Contralor Titular vacante</p>
+              <p class="text-xs text-amber-800">Puedes asignar un contralor existente o invitar uno nuevo a ${c.clave}.</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" onclick="abrirModalAsignarPorCentro('CONTRALOR', '${c.id}')" class="px-3 py-1.5 rounded-lg bg-[#15274D] text-white hover:bg-indigo-700 text-xs font-bold">Asignar existente</button>
+              <button type="button" onclick="abrirModalInvitar('CONTRALOR', '${c.id}')" class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 text-xs font-bold">+ Invitar</button>
+            </div>
+          </div>`;
+      }
+
+      document.getElementById('plt-auditores-titulo').textContent = `Auditores Adscritos al Plantel (${c.auditoresIds.length})`;
+      document.getElementById('plt-btn-asig-aud').onclick = () => abrirModalAsignarPorCentro('AUDITOR', c.id);
+      document.getElementById('plt-btn-inv-aud').onclick = () => abrirModalInvitar('AUDITOR', c.id);
+
+      const aList = document.getElementById('plt-auditores-list');
+      if (c.auditoresIds.length === 0) {
+        aList.innerHTML = '<p class="text-xs text-slate-400 bg-slate-50 border border-slate-200 rounded-xl p-4 text-center">No hay auditores adscritos a este plantel.</p>';
+      } else {
+        aList.innerHTML = c.auditoresIds.map((id) => {
+          const a = USUARIOS[id];
+          return `
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p class="text-sm font-bold text-slate-800">${a.nombre}</p>
+                <p class="text-xs text-slate-500">${a.correo}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" onclick="abrirModalHistorial('${a.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-100">Historial</button>
+                <button type="button" onclick="abrirModalAsignarPorUsuario('${a.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-indigo-600 hover:bg-indigo-50">Trasladar</button>
+                <button type="button" onclick="abrirModalInhabilitar('${a.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-red-200 text-xs font-bold text-red-600 hover:bg-red-50">Inhabilitar</button>
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      mostrarSoloModal('plantel');
+    }
+
+    // --- MODAL INTERCAMBIO ---
+    function abrirModalIntercambio(centroPre) {
+      const selA = document.getElementById('sel-a');
+      const selB = document.getElementById('sel-b');
+      if (centroPre) {
+        selA.value = centroPre;
+        selB.value = centroPre === 'cucei' ? 'cuvalles' : 'cucei';
+      }
+      actualizarIntercambio();
+      mostrarSoloModal('intercambio');
+    }
+
+    function actualizarIntercambio() {
+      const a = document.getElementById('sel-a').value;
+      const b = document.getElementById('sel-b').value;
+      const iguales = a === b;
+      document.getElementById('dest-a').textContent = iguales ? '—' : `Pasará a: ${CENTROS[b].clave}`;
+      document.getElementById('dest-b').textContent = iguales ? '—' : `Pasará a: ${CENTROS[a].clave}`;
+      document.getElementById('error-intercambio').classList.toggle('hidden', !iguales);
+      document.getElementById('btn-confirmar-intercambio').disabled = iguales;
+    }
+
+    // --- MODAL INHABILITAR UNIFICADO ---
+    function abrirModalInhabilitar(usuarioId) {
+      const u = USUARIOS[usuarioId];
+      document.getElementById('inh-nombre').textContent = u.nombre;
+      document.getElementById('inh-detalle').textContent = u.centroId
+        ? `Actualmente en ${CENTROS[u.centroId].clave} · ${u.correo}`
+        : `Sin centro asignado · ${u.correo}`;
+      document.getElementById('inh-rol').textContent = u.rol;
+      document.getElementById('motivo-baja').value = '';
+      validarMotivoBaja();
+      mostrarSoloModal('inhabilitar');
+    }
+
+    function validarMotivoBaja() {
+      const len = document.getElementById('motivo-baja').value.trim().length;
+      const el = document.getElementById('contador-baja');
+      el.textContent = `${len} / 10 mín.`;
+      el.className = 'text-[11px] font-bold ' + (len >= 10 ? 'text-emerald-700' : 'text-red-600');
+      document.getElementById('btn-confirmar-baja').disabled = len < 10;
+    }
+
+    // --- MODAL REACTIVAR ---
+    function abrirModalReactivar(usuarioId) {
+      const u = USUARIOS[usuarioId];
+      document.getElementById('rea-nombre').textContent = u.nombre;
+      document.getElementById('rea-rol').textContent = u.rol;
+      document.getElementById('rea-correo').textContent = u.correo;
+      document.getElementById('rea-baja-fecha').textContent = u.fechaBaja || '—';
+      document.getElementById('rea-baja-motivo').textContent = u.motivoBaja ? `"${u.motivoBaja}"` : '';
+
+      const sel = document.getElementById('rea-centro');
+      sel.innerHTML = '';
+      const sc = document.createElement('option');
+      sc.value = '';
+      sc.textContent = 'Sin centro asignado (reactivar en espera)';
+      sel.appendChild(sc);
+
+      Object.values(CENTROS).forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        const ocupado = Boolean(c.contralorId);
+        if (u.rol === 'CONTRALOR' && ocupado) {
+          opt.disabled = true;
+          opt.textContent = `${c.clave} (Ocupado)`;
+        } else {
+          opt.textContent = ocupado ? c.clave : `${c.clave} (Vacante)`;
+        }
+        sel.appendChild(opt);
+      });
+      sel.value = 'cucea';
+      mostrarSoloModal('reactivar');
+    }
+
+    // --- MODAL HISTORIAL DE ADSCRIPCIONES ---
+    function abrirModalHistorial(usuarioId) {
+      const u = USUARIOS[usuarioId];
+      document.getElementById('hist-usuario').textContent = `${u.nombre} · ${u.correo}`;
+      const tl = document.getElementById('hist-timeline');
+      tl.innerHTML = u.historial.map((h) => {
+        const vigente = !h.fin;
+        return `
+          <div class="pl-6 relative">
+            <div class="absolute w-3.5 h-3.5 ${vigente ? 'bg-emerald-500' : 'bg-slate-300'} rounded-full -left-[9px] top-1 ring-4 ring-white"></div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-[#15274D] text-white text-[11px] font-bold">${h.centro}</span>
+                <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">${h.rol}</span>
+              </div>
+              <span class="text-[11px] font-bold ${vigente ? 'text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded' : 'text-slate-500'}">
+                ${vigente ? `Vigente desde ${h.inicio}` : `${h.inicio} — ${h.fin}`}
+              </span>
+            </div>
+            <p class="text-xs text-slate-600 mt-2">${h.motivo}</p>
+            <p class="text-[11px] text-slate-400 mt-1">Registrado por: ${h.por}</p>
+          </div>`;
+      }).join('');
+      mostrarSoloModal('historial');
+    }
+
+    // --- MODAL CONFIRMACIÓN ---
+    function abrirConfirmacion(tipo, nombre, extra) {
+      const hdr = document.getElementById('conf-header');
+      const tit = document.getElementById('conf-titulo');
+      const msg = document.getElementById('conf-mensaje');
+      const btn = document.getElementById('conf-btn-ok');
+
+      if (tipo === 'recuperacion') {
+        hdr.className = 'px-7 py-5 bg-indigo-50 border-b border-indigo-100 flex items-center justify-between';
+        tit.textContent = 'Enviar enlace de recuperación';
+        msg.innerHTML = `Se enviará un enlace seguro de un solo uso (válido por <strong>30 minutos</strong>) al correo <strong>${extra}</strong> para que <strong>${nombre}</strong> defina una nueva contraseña. Cualquier enlace previo quedará invalidado.`;
+        btn.className = 'px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-md';
+        btn.textContent = 'Enviar enlace';
+        btn.onclick = () => { cerrarModales(); mostrarToast(`Enlace de recuperación enviado a ${extra}.`); };
+      } else if (tipo === 'revocar') {
+        hdr.className = 'px-7 py-5 bg-red-50 border-b border-red-100 flex items-center justify-between';
+        tit.textContent = 'Revocar invitación pendiente';
+        msg.innerHTML = `¿Seguro que deseas revocar la invitación enviada a <strong>${nombre}</strong> (${extra})? El enlace dejará de funcionar de inmediato y tendrás que emitir una nueva invitación si deseas registrarlo más adelante.`;
+        btn.className = 'px-5 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl shadow-md';
+        btn.textContent = 'Revocar invitación';
+        btn.onclick = () => { cerrarModales(); mostrarToast(`Invitación de ${nombre} revocada correctamente.`); };
+      } else if (tipo === 'sin_centro') {
+        hdr.className = 'px-7 py-5 bg-amber-50 border-b border-amber-100 flex items-center justify-between';
+        tit.textContent = 'Dejar usuario sin centro asignado';
+        msg.innerHTML = `<strong>${nombre}</strong> perderá visibilidad inmediata sobre <strong>${extra}</strong> (que pasará a estado Vacante) y verá la pantalla de transición hasta ser asignado a otro plantel. Sus entregas e historial permanecerán intactos.`;
+        btn.className = 'px-5 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-md';
+        btn.textContent = 'Confirmar desasignación';
+        btn.onclick = () => { cerrarModales(); mostrarToast(`${nombre} fue desasignado de ${extra}. El plantel quedó disponible.`); };
+      }
+      mostrarSoloModal('confirmar');
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') cerrarModales();
+    });
+  </script>
+</body>
+</html>

@@ -37,6 +37,15 @@ services:
     networks:
       - silverback_network
 
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: silverback_mailpit_dev
+    ports:
+      - "1025:1025" # SMTP local (IMailPort / SmtpMailAdapter)
+      - "8025:8025" # Visor Web de correos (http://localhost:8025)
+    networks:
+      - silverback_network
+
   backend:
     build: 
       context: ./backend
@@ -58,10 +67,32 @@ services:
       # Firma pública para el navegador (Apunta al puerto 9000 expuesto en tu máquina)
       S3_PUBLIC_ENDPOINT: http://localhost:9000
       S3_FORCE_PATH_STYLE: "true"
+      # Entorno, CORS y Frontend URL (Sprint 04)
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: ${PORT:-3000}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3001}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3001}
+      # Autenticación, Cookies HttpOnly y Políticas de Acceso (Sprint 04)
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev-change-me-access-secret-min-32-chars}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
+      JWT_REFRESH_TTL_DAYS: ${JWT_REFRESH_TTL_DAYS:-7}
+      JWT_REFRESH_REMEMBER_TTL_DAYS: ${JWT_REFRESH_REMEMBER_TTL_DAYS:-30}
+      INVITATION_TTL_HOURS: ${INVITATION_TTL_HOURS:-72}
+      PASSWORD_RESET_TTL_MINUTES: ${PASSWORD_RESET_TTL_MINUTES:-30}
+      ALLOWED_EMAIL_DOMAINS: ${ALLOWED_EMAIL_DOMAINS:-}
+      # Correo saliente SMTP (Mailpit en local)
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@silverback.udg.mx}
     depends_on:
       db:
         condition: service_healthy
       s3_storage:
+        condition: service_started
+      mailpit:
         condition: service_started
     networks:
       - silverback_network
@@ -89,7 +120,7 @@ services:
     ports:
       - "4010:4010"
     command: >
-      mock -h 0.0.0.0 -p 4010 --no-multiprocess --cors /docs/${MOCK_OPENAPI_SPEC:-sprints/03-supervision-jefa/openapi.yaml}
+      mock -h 0.0.0.0 -p 4010 --no-multiprocess --cors /docs/${MOCK_OPENAPI_SPEC:-sprints/04-auth-y-gobernanza/openapi.yaml}
     volumes:
       - ./docs:/docs:ro
     networks:

@@ -1,6 +1,6 @@
 # 01 — Fundamentos de Negocio, Dominio Operativo y Visión del Producto
 
-**Sistema:** Silverback — Sistema Integral de Gestión y Auditoría (Contraloría Universitaria)  
+**Sistema:** Silverback (SIMA — Sistema Integral de Monitoreo de Auditorías — Contraloría Universitaria)  
 **Equipo:** MonkeyCode  
 **Propósito del documento:** Definir la única fuente de verdad de negocio, el Lenguaje Ubicuo (*Ubiquitous Language*), las reglas operativas de la Contraloría y la hoja de ruta funcional para desarrolladores humanos y agentes de IA.
 
@@ -19,8 +19,8 @@ Este esquema generaba cuatro fallas estructurales:
 ### Objetivos Estratégicos de Silverback
 1. **Centralización visual (Dashboards):** Tableros de control en tiempo real filtrables por Centro Universitario, Contralor, tipo de actividad, estado y semáforo.
 2. **Alertas y Semáforos:** Medición determinista del riesgo de vencimiento contra las fechas oficiales del POA.
-3. **Trazabilidad inmutable:** Historial versionado e inalterable de cada envío, evidencia, observación/recomendación, comentario y dictamen.
-4. **Colaboración concurrente y aislada:** Operación simultánea de múltiples Centros y múltiples Jefaturas con fronteras estrictas de confidencialidad.
+3. **Trazabilidad inmutable:** Historial versionado e inalterable de cada envío, evidencia, observación/recomendación, comentario, dictamen y adscripción de personal.
+4. **Colaboración concurrente y aislada:** Operación simultánea de múltiples Centros y múltiples Jefaturas con fronteras estrictas de confidencialidad y soporte nativo para rotaciones bienales.
 
 ---
 
@@ -28,30 +28,33 @@ Este esquema generaba cuatro fallas estructurales:
 
 Todo código, esquema de base de datos, contrato OpenAPI y texto de interfaz debe emplear estrictamente esta terminología:
 
-### Entidades Organizacionales
+### Entidades Organizacionales y de Gobernanza
 | Término | Definición oficial |
 | :--- | :--- |
 | **Red Universitaria** | Ecosistema institucional que agrupa a los Centros Universitarios supervisados. |
-| **Centro Universitario (CU)** | Dependencia administrativa base (ej. `CUCEI`, `CU Valles`, `CUCS`). Es la frontera natural de aislamiento y confidencialidad de los expedientes. |
-| **Jurisdicción de Jefatura** | Subconjunto de Centros Universitarios y Contralores asignados a una Jefa específica. Silverback está diseñado para escalar a múltiples Jefas coexistiendo de forma aislada en la misma plataforma. |
+| **Centro Universitario (CU)** | Dependencia administrativa base (ej. `CUCEI`, `CU Valles`, `CUCS`). Es la frontera natural de aislamiento, pertenencia de POAs y confidencialidad de los expedientes. |
+| **Jurisdicción de Jefatura** | Subconjunto de Centros Universitarios asignados a una Jefa específica mediante `CentroUniversitario.jefa_id`. Silverback soporta múltiples Jefas coexistiendo de forma completamente aislada en la misma plataforma. |
+| **Invitación Privada (`InvitacionUsuario`)** | Único mecanismo de registro en SIMA (no existe alta pública). Enlace criptográfico de un solo uso válido por 72 h para que el invitado cree su propia contraseña. |
+| **Rotación Bienal / Intercambio Directo (`A ↔ B`)** | Proceso institucional cada dos años mediante el cual la Jefatura intercambia atómicamente el plantel de dos Contralores Titulares activos conservando POAs, evidencias y auditores en su Centro original. |
+| **Baja Lógica (Inhabilitación)** | Cambio de `Usuario.estado` a `INACTIVO` con motivo institucional obligatorio (>= 10 caracteres). Revoca sesiones al instante y libera `centro_id = null` sin borrar jamás entregas, dictámenes ni historial de adscripciones (`HistorialAsignacionCentro`). |
 
 ### Roles del Sistema
 | Rol (`RolUsuario`) | Responsabilidades clave | Frontera de acceso |
 | :--- | :--- | :--- |
-| **JEFA** (Jefatura Titular) | Supervisa KPIs de su jurisdicción, aprueba o devuelve POAs, evalúa entregas de subactividades, emite observaciones/recomendaciones y concluye expedientes. **No redacta POAs.** | Únicamente los Centros Universitarios / Contralores bajo su jurisdicción asignada. |
-| **CONTRALOR** (Titular de Centro) | Construye el POA anual de su Centro, asigna auditores de apoyo, ejecuta auditorías/revisiones, sube evidencias y cédulas, y solventa hallazgos. | Exclusivamente los POAs, actividades y evidencias de su propio Centro Universitario. |
-| **AUDITOR** (Auditor de Apoyo) | Apoya operativamente al Contralor en las actividades a las que sea asignado. | Solo lectura/consulta sobre las actividades en las que figura en `ActividadAuditor`. |
-| **ADMIN** | Reservado en esquema para futura administración global de cuentas, centros y asignaciones. | Gobernanza del sistema (iteración futura). |
+| **CONTRALOR_GENERAL** | Máxima autoridad de gobernanza: da de alta Centros Universitarios, asigna Jefas Titulares a cada plantel y puede invitar Jefaturas. *(Base backend en Sprint 4; vistas UI post-piloto).* | Toda la Red Universitaria. |
+| **JEFA** (Jefatura Titular) | Supervisa KPIs de sus planteles, dictamina POAs y entregas de subactividades, emite invitaciones de Contralores/Auditores, ejecuta rotaciones bienales (`A ↔ B`), traslados, bajas lógicas y reactivaciones. **No redacta POAs.** | Únicamente los Centros Universitarios donde `CentroUniversitario.jefa_id` corresponde a su perfil (y el personal inactivo o sin centro cuyo último plantel o invitación pertenezca a su jurisdicción). |
+| **CONTRALOR** (Titular de Centro) | Construye el POA anual de su Centro (máximo 1 titular activo por plantel), asigna auditores adscritos a su centro, sube evidencias/cédulas y solventa hallazgos. Si queda temporalmente sin centro asignado, solo visualiza la pantalla informativa `/sin-centro`. | Exclusivamente los POAs, actividades y evidencias de su **Centro Universitario vigente** (`centro_id`). Al rotar de plantel pierde acceso inmediato al anterior y gana visibilidad del nuevo. |
+| **AUDITOR** (Auditor de Apoyo) | Apoya operativamente al Contralor en las actividades a las que sea asignado. Está adscrito al Centro Universitario (no al Contralor), por lo que permanece en su plantel durante rotaciones de titulares. | Solo las actividades de su **Centro Universitario vigente** donde figure en `ActividadAuditor`. |
 
 ### Entidades Operativas y Documentales
 | Término | Definición oficial |
 | :--- | :--- |
-| **POA (Plan Operativo Anual)** | Documento rector anual que planifica y calendariza las actividades de un Centro Universitario. Al autorizarse se convierte en **Ley Operativa** inmutable. |
-| **Modificatorio** *(hoja de ruta)* | Clon versionado de un POA autorizado para registrar ajustes oficiales al plan del año en curso sin destruir la historia legal del POA original. |
+| **POA (Plan Operativo Anual)** | Documento rector anual que planifica y calendariza las actividades de un Centro Universitario (`@@unique([centro_id, anio_fiscal])`). Al autorizarse se convierte en **Ley Operativa** inmutable. Si un centro no tiene POA para el año fiscal vigente, se crea automáticamente en `BORRADOR` al consultarlo. |
+| **Modificatorio** *(hoja de ruta — Sprint 5)* | Clon versionado de un POA autorizado para registrar ajustes oficiales al plan del año en curso sin destruir la historia legal del POA original. |
 | **Banco de Actividades / Subactividades** | Catálogo institucional de plantillas sugeridas (títulos, justificaciones, objetivos, metas, indicadores y tareas) para agilizar el armado del POA. |
 | **Actividad** | Proyecto o rubro principal dentro de un POA (ej. Folio `05`), compuesto por una ficha técnica, equipo auditor asignado y un conjunto de subactividades. Su avance (`porcentaje_global`) deriva del porcentaje de subactividades concluidas. |
 | **Sub-actividad** | Unidad granular ejecutable y evaluable dentro de una Actividad (ej. Folio `05.1`). Posee tipo (`AUDITORIA` o `REVISION`), fechas planeadas, máquina de estados operativa y entregas versionadas. |
-| **Entrega (`EntregaSubActividad`)** | Fotografía inmutable (Versión `1, 2, 3...`) de un envío realizado por el Contralor junto con sus evidencias, su comentario de entrega y el posterior dictamen emitido por la Jefa. |
+| **Entrega (`EntregaSubActividad`)** | Fotografía inmutable (Versión `1, 2, 3...`) de un envío realizado por el Contralor (`enviado_por_usuario_id`) junto con sus evidencias, su comentario de entrega y el posterior dictamen emitido por la Jefa (`dictaminado_por_usuario_id`). |
 | **Evidencia / Cédula** | Documentos digitales (PDF, Excel, Word, PowerPoint, ZIP; máx. 50 MB) que respaldan el trabajo ejecutado. En rondas de solventación, los anexos adicionales suelen denominarse **Cédulas**. |
 | **Observación / Recomendación** | Hallazgo formal numerado e inmutable emitido por la Jefatura sobre una entrega. Se denomina **Observación** cuando la subactividad es `AUDITORIA` y **Recomendación** cuando es `REVISION`. |
 | **Semáforo** | Indicador de riesgo calculado por `SemaforoService` comparando la fecha actual contra la fecha límite (`A_TIEMPO`, `PRECAUCION`, `CRITICO`). |
@@ -61,15 +64,15 @@ Todo código, esquema de base de datos, contrato OpenAPI y texto de interfaz deb
 ## 3. Flujos Operativos Principales (*Core Workflows*)
 
 ### 3.1 Fase de Planeación — Ciclo de Vida del POA
-1. **Elaboración (`BORRADOR`):** El Contralor crea las Actividades del año fiscal (manualmente o desde el Banco), asigna Auditores de apoyo y define/sincroniza sus Sub-actividades con fechas estrictamente dentro del año fiscal.
-2. **Presentación (`EN_REVISION`):** El sistema valida integridad (campos textuales completos, fechas válidas, al menos una subactividad por actividad) antes de enviar el POA a la Jefa. El Contralor puede cancelar el envío mientras no haya sido dictaminado.
+1. **Elaboración (`BORRADOR`):** El Contralor crea las Actividades del año fiscal (manualmente o desde el Banco), asigna Auditores de apoyo adscritos a su mismo Centro y define/sincroniza sus Sub-actividades con fechas estrictamente dentro del año fiscal.
+2. **Presentación (`EN_REVISION`):** El sistema valida integridad (campos textuales completos, fechas válidas, al menos una subactividad por actividad e inclusión de rezagos históricos del Centro) antes de enviar el POA a la Jefa. El Contralor puede cancelar el envío mientras no haya sido dictaminado.
 3. **Dictamen de Planeación (`DEVUELTA` o `AUTORIZADO`):**
    - Si la Jefa devuelve el POA con observaciones (`mensaje_resolucion`), el Contralor corrige y vuelve a presentar.
    - Si la Jefa lo autoriza (`AUTORIZADO`), el POA se congela como **Ley Operativa** y habilita la Fase de Ejecución.
 
 ### 3.2 Fase de Ejecución — Ciclo de Entregas, Dictamen y Solventación
 ```text
-SIN_EMPEZAR ──(solo Auditorías, futuro)──▶ SOLICITADO ──(oficio autorizado)──▶ EN_PROGRESO
+SIN_EMPEZAR ──(solo Auditorías, Sprint 5)──▶ SOLICITADO ──(oficio autorizado)──▶ EN_PROGRESO
                                                                                    │  ▲
                                                         Contralor envía (V1..Vn)   │  │
                                                                                    ▼  │
@@ -89,7 +92,7 @@ SIN_EMPEZAR ──(solo Auditorías, futuro)──▶ SOLICITADO ──(oficio a
 6. **Cierre limpio vs. Cierre con Salvedades:**
    - **Cierre limpio:** Todos los hallazgos están en `SOLVENTADA` (o no hubo hallazgos). La subactividad pasa a `CONCLUIDA` con `autorizada_con_pendientes = false`.
    - **Cierre con salvedades:** La Jefatura puede autorizar una subactividad aun con hallazgos `NO_SOLVENTADA` o `PARCIALMENTE_SOLVENTADA` (por ejemplo, cierre de ejercicio fiscal), pero únicamente mediante confirmación explícita (`forzar_autorizacion_con_pendientes = true`) y una justificación institucional obligatoria (`comentario_dictamen` >= 15 caracteres), quedando marcada con `autorizada_con_pendientes = true`.
-7. **Sin bloqueo de dictamen por cambio de año:** Una subactividad en `EN_REVISION` (incluyendo actividades marcadas como `es_rezago = true` o enviadas al cierre de diciembre) siempre puede ser dictaminada por la Jefa mientras su POA esté `AUTORIZADO`.
+7. **Sin bloqueo de dictamen por cambio de año ni por vacancia de Contralor:** Una subactividad en `EN_REVISION` (incluyendo actividades marcadas como `es_rezago = true`, enviadas al cierre de diciembre o pertenecientes a un centro temporalmente sin Contralor Titular) siempre puede ser dictaminada por la Jefa mientras su POA esté `AUTORIZADO`.
 
 ---
 
@@ -104,10 +107,9 @@ SIN_EMPEZAR ──(solo Auditorías, futuro)──▶ SOLICITADO ──(oficio a
 
 El diseño actual deja preparadas las bases para las siguientes fases evolutivas sin requerir reescrituras destructivas:
 
-| Fase / Iteración | Objetivo principal | Preparación ya contemplada |
+| Fase / Iteración | Objetivo principal | Estado / Preparación |
 | :--- | :--- | :--- |
-| **Sprint 3 (Actual)** | Módulo de Supervisión y Dictamen de Jefatura (`US_04`–`US_07`), unificación de histórico inmutable, fixes transversales y pruebas unitarias Nivel 1 en `domain/`. | Contrato OpenAPI 3.0 + Stoplight Prism, `dictaminado_por_usuario_id`, fix Multi-Jefa en Dashboard. |
-| **Sprint 4 — Autenticación y Gobernanza Multi-Jefa** | Login real con JWT/cookies seguras, gestión de sesiones y migración estructural de `jefa_id` desde `Contralor` hacia `CentroUniversitario` + centralización de `ScopeSeguridadPrisma`. | `JwtAuthGuard`, `PermisosGuard`, `ActorFactory` y `PERMISOS_POR_DEFECTO` ya operan desacoplados del login mock. |
-| **Sprint 5 — Despliegue en VM y Calidad CI** | Despliegue en Máquina Virtual institucional (Docker multi-stage con usuarios no-root, GHCR, GitHub Actions por SSH, reverse proxy HTTPS para API y SeaweedFS), logs estructurados y suites E2E con `supertest`. | `Dockerfile` multi-stage, `docker-compose.prod.yml`, `IStoragePort` con `S3_PUBLIC_ENDPOINT` configurable. |
-| **Iteración dedicada — Flujo de Oficios de Inicio** | Formalizar el arranque de Auditorías: Contralor solicita oficio (`SIN_EMPEZAR → SOLICITADO`), Jefa gestiona ante instancia externa y carga el oficio inmutable en S3 (`/oficios/`) habilitando `EN_PROGRESO`. Las Revisiones inician sin oficio. | Estados `SIN_EMPEZAR` / `SOLICITADO` / `EN_PROGRESO` y métodos `solicitarArranque()` / `habilitarProgreso()` ya existen en `SubactividadEntity`. |
-| **Iteración futura — Modificatorio de POA y Notificaciones** | Clonación versionada de POAs autorizados (Modificatorio) y centro de notificaciones en tiempo real para solicitudes, envíos, devoluciones y vencimientos. | Modelo `Poa` preparado para evolucionar con versionado y UI ya contempla barra de notificaciones. |
+| **Sprint 3** | Módulo de Supervisión y Dictamen de Jefatura (`US_04`–`US_07`), histórico inmutable y pruebas Nivel 1. | Completado. |
+| **Sprint 4 (Actual)** | Autenticación real con cookies `HttpOnly`, registro por invitación, recuperación de contraseña, gobernanza centrada en `CentroUniversitario`, rotación bienal `A ↔ B`, `CONTRALOR_GENERAL` en backend, Node 24, Mailpit y pruebas E2E Nivel 2 en CI (`US_08`–`US_13`). | En planeación / ejecución. |
+| **Sprint 5 — Piloto Operativo (Oficios y Modificatorio)** | Flujo de solicitud y carga inmutable de Oficio de inicio para Auditorías (`SIN_EMPEZAR → SOLICITADO → EN_PROGRESO`) y clonación versionada de POAs autorizados (Modificatorio) para el piloto con Jefas y Contralores. | Estados `SOLICITADO` y prefijo S3 `/oficios/` reservados. |
+| **Post-Piloto — Red Completa y Módulos Complementarios** | Vistas UI de `CONTRALOR_GENERAL`, despliegue en VM institucional a la red completa, módulos operativos de `AUDITOR`, centro de notificaciones y visor de `BitacoraSeguridad`. | Endpoints base de `CONTRALOR_GENERAL`, `bootstrap.ts`, `BitacoraSeguridad` y `Dockerfile`s en Node 24 listos desde Sprint 4. |
