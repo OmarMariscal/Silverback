@@ -96,47 +96,52 @@ interface PoaSupervisionState {
   confirmarDevolverPoa: () => Promise<boolean>;
 
   autorizarPoaActual: () => Promise<boolean>;
+  reset: () => void;
 
   // --- COMPUTED GETTERS ---
   obtenerCentrosFiltradosUI: () => TarjetaCentroPoaProps[];
   obtenerInspectorPoaUI: () => InspectorPoaSupervisionProps | null;
 }
 
-export const usePoaSupervisionStore = create<PoaSupervisionState>((set, get) => ({
-  // Estado inicial
+const crearEstadoInicialPoaSupervision = () => ({
   kpis: {
     totalCentros: 0,
     porAutorizar: 0,
     devueltas: 0,
     autorizadas: 0,
   },
-  centrosRaw: [],
+  centrosRaw: [] as PoaApi.CentroSupervisionPoaDto[],
   estaCargandoCentros: true,
-  mensajeError: null,
+  mensajeError: null as string | null,
 
-  filtroEstado: 'TODOS',
+  filtroEstado: 'TODOS' as FiltroEstadoPoaJefa,
   busquedaTexto: '',
   anioGlobal: new Date().getFullYear(),
   aniosDisponibles: [new Date().getFullYear(), new Date().getFullYear() - 1],
 
-  idCentroSeleccionado: null,
-  aniosPorCentro: {},
+  idCentroSeleccionado: null as string | null,
+  aniosPorCentro: {} as Record<string, number>,
 
-  poaDetalle: null,
+  poaDetalle: null as PoaApi.CentroPoaDetalleResponseDto | null,
   cargandoPoaDetalle: false,
-  errorPoaDetalle: null,
+  errorPoaDetalle: null as string | null,
 
-  actividadesExpandidas: {},
-  detallesActividadesCache: {},
+  actividadesExpandidas: {} as Record<string, boolean>,
+  detallesActividadesCache: {} as Record<string, DetalleActividadCache>,
 
-  modoVisualizacion: 'INCRUSTADA',
+  modoVisualizacion: 'INCRUSTADA' as ModoVisualizacionSupervision,
 
   modalDevolverAbierto: false,
   observacionesDevolucion: '',
-  errorObservaciones: null,
+  errorObservaciones: null as string | null,
   estaDevolviendo: false,
 
   estaAutorizando: false,
+});
+
+export const usePoaSupervisionStore = create<PoaSupervisionState>((set, get) => ({
+  // Estado inicial
+  ...crearEstadoInicialPoaSupervision(),
 
   // 1. Cargar lista de centros y KPIs
   cargarCentros: async (historicLimit = 3) => {
@@ -572,8 +577,8 @@ export const usePoaSupervisionStore = create<PoaSupervisionState>((set, get) => 
       }
     );
   },
+  // 14. Limpiar estado en memoria (invocado en logout / 401)
+  reset: () => set(crearEstadoInicialPoaSupervision()),
 }));
-
-// Re-export amigable como useJefaPoaStore
 export const useJefaPoaStore = usePoaSupervisionStore;
 

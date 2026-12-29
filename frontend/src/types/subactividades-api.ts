@@ -55,6 +55,8 @@ export interface DictaminadorResumenApiDto {
   nombre_completo: string;
 }
 
+export type EnviadoPorResumenApiDto = DictaminadorResumenApiDto;
+
 export interface MetaCabeceraSubActividadDto {
   actividad_id?: string;
   actividad_folio?: string;
@@ -270,6 +272,7 @@ export interface DetalleVersionHistoricaResponse {
   version_visualizada: number; // Ej: 2
   es_version_actual: boolean; // false
   fecha_envio_contralor: string; // ISO 8601
+  enviado_por?: EnviadoPorResumenApiDto | null;
   mensaje_envio: string | null;
   evidencias: EvidenciaVersionHistoricaDto[];
   resolucion_estado: string | null; // Ej: "DEVUELTA", "CONCLUIDA", "EN_REVISION"

@@ -46,11 +46,17 @@ export interface CabeceraSupervisionProps {
 // 2. INFORMACIÓN DEL PLANTEL E HISTORIAL
 // ==========================================
 
+export interface EnviadoPorSupervisionUI {
+  id: string;
+  nombreCompleto: string;
+}
+
 export interface InformacionPlantelProps {
   centroId: string;
   centroClave: string;
   centroNombre: string;
   contralorNombre: string;
+  contralorSinAsignar?: boolean;
   periodoAsignadoTexto: string; // "15/01/2026 — 15/02/2026"
   duracionSemanasTexto: string; // "5 semanas"
   cierreGlobalPoaTexto: string; // "31/12/2026"
@@ -101,6 +107,7 @@ export interface EvidenciaSupervisionItemUI {
 export interface PanelEvidenciasSupervisionProps {
   versionNumero: number;
   fechaEnvioTexto: string; // "14/10/2026 a las 10:15 hrs"
+  enviadoPor?: EnviadoPorSupervisionUI | null;
   totalArchivosTexto: string; // "2 Archivos Adjuntos"
   comentarioContralor: string | null;
   evidencias: EvidenciaSupervisionItemUI[];
@@ -243,6 +250,7 @@ export interface VistaSoloLecturaSupervisionProps {
   subtituloBanner: string;
   colorBanner: 'emerald' | 'red' | 'purple' | 'slate' | 'amber';
   versionNumero: number | null;
+  enviadoPor?: EnviadoPorSupervisionUI | null;
   autorizadaConPendientes: boolean;
   cantidadPendientesAlCierre: number;
   comentarioDictamen: string | null;

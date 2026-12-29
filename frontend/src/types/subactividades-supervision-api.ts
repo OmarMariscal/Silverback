@@ -26,6 +26,7 @@ export type LinkDescargaModoApi = NonNullable<
 
 export type HttpErrorDto = components['schemas']['HttpErrorDto'];
 export type DictaminadorResumenDto = components['schemas']['DictaminadorResumenDto'];
+export type EnviadoPorSupervisionApiDto = DictaminadorResumenDto;
 export type PeriodoEjecucionDto = components['schemas']['PeriodoEjecucionDto'];
 export type ResumenObservacionesDto = components['schemas']['ResumenObservacionesDto'];
 
@@ -43,10 +44,26 @@ export type EvidenciaSupervisionDto = components['schemas']['EvidenciaSupervisio
 export type ObservacionSupervisionDto = components['schemas']['ObservacionSupervisionDto'];
 export type HistorialVersionSupervisionDto = components['schemas']['HistorialVersionDto'];
 export type MetaCabeceraSupervisionDto = components['schemas']['MetaCabeceraSupervisionDto'];
-export type InformacionPlantelSupervisionDto =
-  components['schemas']['InformacionPlantelSupervisionDto'];
-export type EntregaSupervisionActualDto = components['schemas']['EntregaSupervisionActualDto'];
-export type VistaSupervisionResponseDto = components['schemas']['VistaSupervisionResponseDto'];
+export type InformacionPlantelSupervisionDto = Omit<
+  components['schemas']['InformacionPlantelSupervisionDto'],
+  'contralor_nombre'
+> & {
+  contralor_nombre: string | null;
+};
+
+export type EntregaSupervisionActualDto =
+  | (NonNullable<components['schemas']['EntregaSupervisionActualDto']> & {
+      enviado_por?: EnviadoPorSupervisionApiDto | null;
+    })
+  | null;
+
+export type VistaSupervisionResponseDto = Omit<
+  components['schemas']['VistaSupervisionResponseDto'],
+  'informacion_plantel' | 'entrega_actual'
+> & {
+  informacion_plantel: InformacionPlantelSupervisionDto;
+  entrega_actual: EntregaSupervisionActualDto;
+};
 
 export type EvaluacionObservacionArrastradaDto =
   components['schemas']['EvaluacionObservacionArrastradaDto'];
@@ -67,5 +84,8 @@ export type DictamenAutorizacionResponseDto =
 
 export type VistaEntregaContratoDto = components['schemas']['VistaEntregaResponseDto'];
 export type HistorialIndexContratoDto = components['schemas']['HistorialIndexResponseDto'];
-export type VersionDetalleContratoDto = components['schemas']['VersionDetalleResponseDto'];
+export type VersionDetalleContratoDto =
+  components['schemas']['VersionDetalleResponseDto'] & {
+    enviado_por?: EnviadoPorSupervisionApiDto | null;
+  };
 export type LinkDescargaContratoDto = components['schemas']['LinkDescargaResponseDto'];

@@ -7,7 +7,7 @@ import { EstadoActividadAPI, TipoActividadAPI } from './poa-api';
 export interface ActividadesDirectorioAsignacion {
   tipo_vista: 'JEFA' | 'CONTRALOR';
   centro_clave?: string;
-  contralor?: string;
+  contralor?: string | null;
   participacion_porcentaje?: number;
   auditor_apoyo?: string | null;
 }

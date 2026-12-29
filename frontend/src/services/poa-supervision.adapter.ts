@@ -178,11 +178,13 @@ export const adaptarTarjetaCentroPoaUI = (
   }
 ): TarjetaCentroPoaProps => {
   const contralorNombre =
-    dto.contralor ||
-    dto.contralor_actual?.nombre_completo ||
+    dto.contralor?.trim() ||
+    dto.contralor_actual?.nombre_completo?.trim() ||
     'Sin asignar';
 
-  const contralorEstatus = dto.contralor_actual?.estatus || 'Activo';
+  const contralorEstatus =
+    dto.contralor_actual?.estatus ||
+    (contralorNombre === 'Sin asignar' ? 'Vacante' : 'Activo');
   const anios =
     dto.anios_historicos && dto.anios_historicos.length > 0
       ? dto.anios_historicos
@@ -299,7 +301,7 @@ export const adaptarInspectorPoaSupervisionUI = (
     centroClave: poa.centro?.clave || '',
     centroNombre: poa.centro?.nombre || '',
     anioFiscal: poa.anio_fiscal,
-    contralorNombre: poa.contralor?.nombre_completo || 'Sin asignar',
+    contralorNombre: poa.contralor?.nombre_completo?.trim() || 'Sin asignar',
     observaciones: handlers?.modalDevolverProps?.observaciones || '',
     errorValidacion: handlers?.modalDevolverProps?.errorValidacion,
     estaEnviando: Boolean(handlers?.modalDevolverProps?.estaEnviando),
@@ -314,7 +316,7 @@ export const adaptarInspectorPoaSupervisionUI = (
     idCentro,
     centroClave: poa.centro?.clave || '',
     centroNombre: poa.centro?.nombre || '',
-    contralorNombre: poa.contralor?.nombre_completo || 'Sin asignar',
+    contralorNombre: poa.contralor?.nombre_completo?.trim() || 'Sin asignar',
     idPoa: poa.id,
     anioFiscal: poa.anio_fiscal,
     estadoPoa: meta.estado,
@@ -361,9 +363,9 @@ export const filtrarCentrosSupervision = (
       const clave = (centro.clave || '').toLowerCase();
       const nombre = (centro.nombre || '').toLowerCase();
       const contralor = (
-        centro.contralor ||
-        centro.contralor_actual?.nombre_completo ||
-        ''
+        centro.contralor?.trim() ||
+        centro.contralor_actual?.nombre_completo?.trim() ||
+        'Sin asignar'
       ).toLowerCase();
 
       return clave.includes(q) || nombre.includes(q) || contralor.includes(q);
