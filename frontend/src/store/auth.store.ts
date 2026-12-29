@@ -13,7 +13,14 @@ import {
   adaptarUsuarioSesionUI,
   authService,
 } from '@/services/auth.service';
+import { useActividadesStore } from '@/store/actividades.store';
+import { useDashboardStore } from '@/store/dashboard.store';
 import { useLayoutStore } from '@/store/layout.store';
+import { usePersonalStore } from '@/store/personal.store';
+import { usePoaSupervisionStore } from '@/store/poa-supervision.store';
+import { usePoaStore } from '@/store/poa.store';
+import { useSubActividadEntregaStore } from '@/store/subactividades-entrega.store';
+import { useSupervisionStore } from '@/store/subactividades-supervision.store';
 import type {
   AuthLoginRequestDto,
   CambiarPasswordRequestDto,
@@ -236,6 +243,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   resetearEstadoGlobal: () => {
     hidratacionEnCurso = null;
     useLayoutStore.getState().resetearLayout();
+    usePoaStore.getState().reset();
+    usePoaSupervisionStore.getState().reset();
+    useDashboardStore.getState().reset();
+    useActividadesStore.getState().reset();
+    useSubActividadEntregaStore.getState().reset();
+    useSupervisionStore.getState().reset();
+    usePersonalStore.getState().reset();
     for (const limpiar of limpiadoresOperativos) {
       limpiar();
     }

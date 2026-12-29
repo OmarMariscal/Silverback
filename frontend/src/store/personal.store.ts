@@ -7,7 +7,6 @@ import { create } from 'zustand';
 import { extraerErrorApi } from '@/services/api';
 import { adaptarUsuarioInhabilitadoDesdeDetalles409 } from '@/services/personal.adapter';
 import { personalService } from '@/services/personal.service';
-import { registrarLimpiadorStoreOperativo } from '@/store/auth.store';
 import type {
   HistorialAdscripcionItemDto,
   InvitacionItemDto,
@@ -748,8 +747,3 @@ export const usePersonalStore = create<PersonalState>((set, get) => ({
 
   reset: () => set({ ...ESTADO_INICIAL_PERSONAL }),
 }));
-
-// Registra limpieza automática al cerrar sesión o expirar por 401 (sin fuga de datos entre cuentas)
-registrarLimpiadorStoreOperativo(() => {
-  usePersonalStore.getState().reset();
-});

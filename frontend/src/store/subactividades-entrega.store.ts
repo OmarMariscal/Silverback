@@ -85,39 +85,44 @@ interface SubActividadesEntregaState {
   previsualizarEvidencia: (archivoId: string) => Promise<void>;
   descargarEvidencia: (archivoId: string) => Promise<void>;
   solicitarOficioInicio: () => Promise<boolean>;
+  reset: () => void;
 
   // --- E. GETTER COMPUTADO INTEGRAL (VIEWMODEL) ---
   obtenerViewModelUI: () => SubActividadEntregaViewModel | null;
 }
 
-export const useSubActividadEntregaStore = create<SubActividadesEntregaState>((set, get) => ({
-  // Estado Inicial
-  subActividadId: null,
-  vistaRaw: null,
+const ESTADO_INICIAL_ENTREGA = {
+  subActividadId: null as string | null,
+  vistaRaw: null as VistaEntregaSubActividadResponse | null,
 
-  tipoActividad: 'AUDITORIA',
-  cabecera: null,
-  detallesOperacion: null,
-  observacionesActivas: [],
-  observacionesSolventadas: [],
-  ultimaResolucion: null,
-  archivosEnBuzon: [],
+  tipoActividad: 'AUDITORIA' as TipoSubActividadAPI,
+  cabecera: null as CabeceraSubActividadProps | null,
+  detallesOperacion: null as DetallesOperacionUI | null,
+  observacionesActivas: [] as ObservacionActivaUI[],
+  observacionesSolventadas: [] as ObservacionSolventadaUI[],
+  ultimaResolucion: null as UltimaResolucionUI | null,
+  archivosEnBuzon: [] as ArchivoEvidenciaUI[],
   comentariosEntrega: '',
-  modoBuzon: 'CARGA',
-  historialNodos: [],
+  modoBuzon: 'CARGA' as ModoBuzonEvidencias,
+  historialNodos: [] as NodoLineaTiempoHistorialUI[],
 
   esModoHistorico: false,
-  versionHistoricaActivaId: null,
-  versionHistoricaDetalle: null,
-  versionHistoricaDetalleRaw: null,
+  versionHistoricaActivaId: null as string | null,
+  versionHistoricaDetalle: null as PanelVersionHistoricaDetalleProps | null,
+  versionHistoricaDetalleRaw: null as DetalleVersionHistoricaResponse | null,
 
   estaCargando: false,
   cargandoVersionHistorica: false,
   estaEnviandoRevision: false,
   estaSolicitandoOficio: false,
-  mensajeError: null,
-  mensajeExito: null,
-  errorEnvioGeneral: null,
+  mensajeError: null as string | null,
+  mensajeExito: null as string | null,
+  errorEnvioGeneral: null as string | null,
+};
+
+export const useSubActividadEntregaStore = create<SubActividadesEntregaState>((set, get) => ({
+  // Estado Inicial
+  ...ESTADO_INICIAL_ENTREGA,
 
   // 1. Cargar la vista inicial de la subactividad: servicio -> adaptador -> set(estadoAdaptado)
   inicializarVista: async (subActividadId: string) => {
@@ -721,4 +726,6 @@ export const useSubActividadEntregaStore = create<SubActividadesEntregaState>((s
       onVolverAVersionActual: () => state.volverAVersionActual(),
     };
   },
+
+  reset: () => set({ ...ESTADO_INICIAL_ENTREGA }),
 }));

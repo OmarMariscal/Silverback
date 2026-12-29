@@ -191,12 +191,14 @@ export function adaptarInformacionPlantelUI(
 ): InformacionPlantelProps {
   const unidadSemanas =
     info.duracion_estimada_semanas === 1 ? 'semana' : 'semanas';
+  const contralorNombreLimpio = info.contralor_nombre?.trim() || null;
 
   return {
     centroId: info.centro_id,
     centroClave: info.centro_clave,
     centroNombre: info.centro_nombre,
-    contralorNombre: info.contralor_nombre,
+    contralorNombre: contralorNombreLimpio ?? 'Sin asignar',
+    contralorSinAsignar: contralorNombreLimpio === null,
     periodoAsignadoTexto: formatearRangoFechasLatam(
       info.periodo_ejecucion.inicio,
       info.periodo_ejecucion.fin,
@@ -244,6 +246,12 @@ export function adaptarPanelEvidenciasSupervisionUI(
   return {
     versionNumero: entrega.version,
     fechaEnvioTexto: formatearFechaConHoraEnProsa(entrega.fecha_envio),
+    enviadoPor: entrega.enviado_por
+      ? {
+          id: entrega.enviado_por.id,
+          nombreCompleto: entrega.enviado_por.nombre_completo,
+        }
+      : null,
     totalArchivosTexto,
     comentarioContralor: entrega.comentarios_entrega,
     evidencias: evidenciasUI,
@@ -466,6 +474,12 @@ export function adaptarVistaSoloLecturaSupervisionUI(
     subtituloBanner: banner.subtituloBanner,
     colorBanner: banner.colorBanner,
     versionNumero: entrega?.version ?? null,
+    enviadoPor: entrega?.enviado_por
+      ? {
+          id: entrega.enviado_por.id,
+          nombreCompleto: entrega.enviado_por.nombre_completo,
+        }
+      : null,
     autorizadaConPendientes: entrega?.autorizada_con_pendientes ?? false,
     cantidadPendientesAlCierre,
     comentarioDictamen: entrega?.comentario_dictamen ?? null,

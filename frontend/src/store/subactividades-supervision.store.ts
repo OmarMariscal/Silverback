@@ -356,6 +356,7 @@ export const useSupervisionStore = create<SupervisionSubActividadState>((set, ge
       const es403 =
         err.statusCode === 403 ||
         err.violationCode === 'ACCESO_DENEGADO' ||
+        err.violationCode === 'ROL_INVALIDO' ||
         err.violationCode === 'ROL INVALIDO';
 
       set({
@@ -570,6 +571,7 @@ export const useSupervisionStore = create<SupervisionSubActividadState>((set, ge
       if (
         err.statusCode === 403 ||
         err.violationCode === 'ACCESO_DENEGADO' ||
+        err.violationCode === 'ROL_INVALIDO' ||
         err.violationCode === 'ROL INVALIDO'
       ) {
         set({
@@ -718,6 +720,7 @@ export const useSupervisionStore = create<SupervisionSubActividadState>((set, ge
       if (
         err.statusCode === 403 ||
         err.violationCode === 'ACCESO_DENEGADO' ||
+        err.violationCode === 'ROL_INVALIDO' ||
         err.violationCode === 'ROL INVALIDO'
       ) {
         set({
@@ -832,6 +835,7 @@ export const useSupervisionStore = create<SupervisionSubActividadState>((set, ge
       if (
         err.statusCode === 403 ||
         err.violationCode === 'ACCESO_DENEGADO' ||
+        err.violationCode === 'ROL_INVALIDO' ||
         err.violationCode === 'ROL INVALIDO'
       ) {
         set({
