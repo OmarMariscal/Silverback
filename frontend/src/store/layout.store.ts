@@ -1,16 +1,13 @@
 // frontend/src/store/layout.store.ts
 // Este archivo define el store global para la gestión del layout de la aplicación,
-// incluyendo el título de la pantalla actual, información del usuario autenticado (nombre, cargo, rol, avatar),
-// y acciones reactivas para actualizar esta información cuando el backend responde o cuando cambia MOCK_SESSION en api.ts.
+// incluyendo el título de la pantalla actual e información del usuario autenticado.
 
 import { create } from 'zustand';
 import type { RolUsuario } from '../types/roles';
 import { normalizarRolUsuario } from '../types/roles';
 import { authService, type UsuarioSesion } from '../services/auth.service';
-import { MOCK_SESSION } from '../services/api';
 
-export const MAPA_ROLES: Record<string, string> = {
-  ADMIN: 'Administrador',
+export const MAPA_ROLES: Record<RolUsuario, string> = {
   JEFA: 'Jefa de Auditoría',
   CONTRALOR_GENERAL: 'Contraloría General',
   CONTRALOR: 'Contralor de Centro',
@@ -20,19 +17,14 @@ export const MAPA_ROLES: Record<string, string> = {
 /**
  * Genera el texto del cargo del usuario.
  * Centros como CUCEI o CUVALLES aplican exclusivamente a Contralores y Auditores de Centro.
- * La Jefa y administradores no llevan sufijo de centro particular.
+ * La Jefa y Contraloría General no llevan sufijo de centro particular.
  */
 export const formatearCargoUsuario = (
   rol: RolUsuario,
   centroClave?: string | null
 ): string => {
   const rolLegible = MAPA_ROLES[rol] || rol;
-  if (
-    centroClave &&
-    rol !== 'JEFA' &&
-    rol !== 'ADMIN' &&
-    rol !== 'CONTRALOR_GENERAL'
-  ) {
+  if (centroClave && rol !== 'JEFA' && rol !== 'CONTRALOR_GENERAL') {
     return `${rolLegible} - ${centroClave}`;
   }
   return rolLegible;
@@ -60,8 +52,8 @@ interface LayoutState {
   sincronizarUsuarioSesion: (params?: SincronizarUsuarioParams) => void;
 }
 
-// Inicialización dinámica vinculada directamente a la sesión activa en MOCK_SESSION
-const sesionInicial: UsuarioSesion = authService.obtenerUsuarioSesion(MOCK_SESSION.role);
+// Estado inicial limpio antes de hidratar la sesión real en FE-BFF-02
+const sesionInicial: UsuarioSesion = authService.obtenerUsuarioSesion('CONTRALOR');
 
 export const useLayoutStore = create<LayoutState>((set, get) => ({
   tituloPantallaActual: 'Plan Operativo Anual 2026',
@@ -101,9 +93,10 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
   },
 
   sincronizarUsuarioSesion: (params) => {
+    const rolActual = get().rolUsuario;
     const rolDeterminado = params?.rol
-      ? normalizarRolUsuario(params.rol) || MOCK_SESSION.role
-      : MOCK_SESSION.role;
+      ? normalizarRolUsuario(params.rol) || rolActual
+      : rolActual;
 
     const sesionBase = authService.obtenerUsuarioSesion(rolDeterminado);
 

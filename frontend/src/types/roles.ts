@@ -1,7 +1,6 @@
 export const ROLES_USUARIO = [
-  'ADMIN',
-  'JEFA',
   'CONTRALOR_GENERAL',
+  'JEFA',
   'CONTRALOR',
   'AUDITOR',
 ] as const;

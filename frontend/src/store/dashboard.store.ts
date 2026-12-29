@@ -6,7 +6,6 @@ import { create } from 'zustand';
 import { dashboardService } from '../services/dashboard.service';
 import { adaptarDashboardContralorUI, adaptarDashboardJefaUI } from '../services/dashboard.adapter';
 import { DashboardContralorUI, DashboardJefaUI } from '../types/dashboard-contratos';
-import { MOCK_SESSION, obtenerRolActivo } from '../services/api';
 import type { RolUsuario } from '../types/roles';
 import { useLayoutStore } from './layout.store';
 
@@ -22,13 +21,13 @@ interface DashboardState {
 export const useDashboardStore = create<DashboardState>((set) => ({
   datosContralor: null,
   datosJefa: null,
-  rolActual: MOCK_SESSION.role,
+  rolActual: 'CONTRALOR',
   cargando: true,
   error: null,
   cargarDashboard: async () => {
     set({ cargando: true, error: null });
     try {
-      const rol = obtenerRolActivo();
+      const rol = useLayoutStore.getState().rolUsuario;
       set({ rolActual: rol });
 
       if (rol === 'JEFA') {
