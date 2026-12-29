@@ -9,6 +9,7 @@ export default function RootPage() {
   const router = useRouter();
   const usuario = useAuthStore((state) => state.usuario);
   const estadoHidratacion = useAuthStore((state) => state.estadoHidratacion);
+  const errorAuth = useAuthStore((state) => state.errorAuth);
   const hidratarSesion = useAuthStore((state) => state.hidratarSesion);
 
   useEffect(() => {
@@ -21,9 +22,13 @@ export default function RootPage() {
     if (estadoHidratacion === 'autenticado' && usuario) {
       router.replace(resolverRutaInicioUsuario(usuario));
     } else if (estadoHidratacion === 'no_autenticado') {
-      router.replace('/login');
+      const reason =
+        errorAuth?.violationCode === 'CUENTA_INACTIVA'
+          ? 'inactive'
+          : 'session_expired';
+      router.replace(`/login?reason=${reason}`);
     }
-  }, [estadoHidratacion, usuario, router]);
+  }, [estadoHidratacion, usuario, errorAuth, router]);
 
   return (
     <div className="flex h-full items-center justify-center bg-slate-50 p-8">

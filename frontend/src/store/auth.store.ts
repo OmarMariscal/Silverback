@@ -6,12 +6,15 @@ import { create } from 'zustand';
 import {
   extraerErrorApi,
   registrarManejadorSesionExpirada,
+  registrarManejadorSesionRefrescada,
+  registrarManejadorSinCentroAsignado,
   type ApiErrorNormalizado,
   type MotivoSesionExpirada,
 } from '@/services/api';
 import {
   adaptarUsuarioSesionUI,
   authService,
+  requierePantallaSinCentro,
 } from '@/services/auth.service';
 import { useActividadesStore } from '@/store/actividades.store';
 import { useDashboardStore } from '@/store/dashboard.store';
@@ -46,10 +49,6 @@ type LimpiadorStoreOperativo = () => void;
 
 const limpiadoresOperativos = new Set<LimpiadorStoreOperativo>();
 
-/**
- * Permite a los stores operativos (FE-BFF-04) registrar su función `reset()`
- * para limpiar automáticamente la memoria al cerrar sesión o expirar por 401.
- */
 export function registrarLimpiadorStoreOperativo(
   limpiador: LimpiadorStoreOperativo,
 ): () => void {
@@ -57,6 +56,19 @@ export function registrarLimpiadorStoreOperativo(
   return () => {
     limpiadoresOperativos.delete(limpiador);
   };
+}
+
+function limpiarTodosLosStoresOperativos(): void {
+  usePoaStore.getState().reset();
+  usePoaSupervisionStore.getState().reset();
+  useDashboardStore.getState().reset();
+  useActividadesStore.getState().reset();
+  useSubActividadEntregaStore.getState().reset();
+  useSupervisionStore.getState().reset();
+  usePersonalStore.getState().reset();
+  for (const limpiar of limpiadoresOperativos) {
+    limpiar();
+  }
 }
 
 let hidratacionEnCurso: Promise<UsuarioSesionUI | null> | null = null;
@@ -128,7 +140,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const promesa = authService
       .obtenerSesionActual()
       .then((respuesta) => {
+        const usuarioPrevio = get().usuario;
         const usuarioUI = adaptarUsuarioSesionUI(respuesta.usuario);
+
+        if (
+          usuarioPrevio &&
+          (usuarioPrevio.id !== usuarioUI.id ||
+            (usuarioPrevio.centro?.id ?? null) !== (usuarioUI.centro?.id ?? null))
+        ) {
+          limpiarTodosLosStoresOperativos();
+        }
+
         useLayoutStore.getState().sincronizarDesdeAuth(usuarioUI);
         set({
           usuario: usuarioUI,
@@ -164,6 +186,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         recordar_dispositivo: Boolean(credenciales.recordar_dispositivo),
       });
 
+      limpiarTodosLosStoresOperativos();
       const usuarioUI = adaptarUsuarioSesionUI(respuesta.usuario);
       useLayoutStore.getState().sincronizarDesdeAuth(usuarioUI);
 
@@ -186,7 +209,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   establecerSesionDirecta: (usuarioDto) => {
+    const usuarioPrevio = get().usuario;
     const usuarioUI = adaptarUsuarioSesionUI(usuarioDto);
+
+    if (
+      usuarioPrevio &&
+      (usuarioPrevio.id !== usuarioUI.id ||
+        (usuarioPrevio.centro?.id ?? null) !== (usuarioUI.centro?.id ?? null))
+    ) {
+      limpiarTodosLosStoresOperativos();
+    }
+
     useLayoutStore.getState().sincronizarDesdeAuth(usuarioUI);
     set({
       usuario: usuarioUI,
@@ -243,16 +276,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   resetearEstadoGlobal: () => {
     hidratacionEnCurso = null;
     useLayoutStore.getState().resetearLayout();
-    usePoaStore.getState().reset();
-    usePoaSupervisionStore.getState().reset();
-    useDashboardStore.getState().reset();
-    useActividadesStore.getState().reset();
-    useSubActividadEntregaStore.getState().reset();
-    useSupervisionStore.getState().reset();
-    usePersonalStore.getState().reset();
-    for (const limpiar of limpiadoresOperativos) {
-      limpiar();
-    }
+    limpiarTodosLosStoresOperativos();
     set({
       usuario: null,
       estadoHidratacion: 'no_autenticado',
@@ -274,9 +298,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   limpiarToastSeguridad: () => set({ toastSeguridad: null }),
 }));
 
-// Conecta el callback global de `api.ts` para limpiar stores y redirigir cuando el refresh falla
+// 1. Cuando el refresh single-flight falla o la cuenta fue inhabilitada
 registrarManejadorSesionExpirada((motivo: MotivoSesionExpirada) => {
+  const estabaCerrandoIntencionalmente = useAuthStore.getState().estaCerrandoSesion;
   useAuthStore.getState().resetearEstadoGlobal();
+
+  if (estabaCerrandoIntencionalmente) {
+    return;
+  }
 
   if (
     typeof window !== 'undefined' &&
@@ -284,5 +313,41 @@ registrarManejadorSesionExpirada((motivo: MotivoSesionExpirada) => {
   ) {
     const reason = motivo === 'inactive' ? 'inactive' : 'session_expired';
     window.location.assign(`/login?reason=${reason}`);
+  }
+});
+
+// 2. Cuando `POST /auth/refresh` renueva exitosamente la sesión (ej. tras rotación A <-> B o traslado)
+registrarManejadorSesionRefrescada((usuarioDto: UsuarioSesionDto) => {
+  const usuarioActualizado = useAuthStore
+    .getState()
+    .establecerSesionDirecta(usuarioDto);
+
+  if (
+    typeof window !== 'undefined' &&
+    requierePantallaSinCentro(usuarioActualizado) &&
+    !window.location.pathname.startsWith('/sin-centro') &&
+    !esRutaPublicaAuth(window.location.pathname)
+  ) {
+    window.location.assign('/sin-centro?reason=no_center');
+  }
+});
+
+// 3. Cuando un endpoint operativo responde `403 SIN_CENTRO_ASIGNADO` en vivo
+registrarManejadorSinCentroAsignado(() => {
+  const actual = useAuthStore.getState().usuario;
+  limpiarTodosLosStoresOperativos();
+
+  if (actual && actual.centro !== null) {
+    const sinCentro: UsuarioSesionUI = { ...actual, centro: null };
+    useLayoutStore.getState().sincronizarDesdeAuth(sinCentro);
+    useAuthStore.setState({ usuario: sinCentro });
+  }
+
+  if (
+    typeof window !== 'undefined' &&
+    !window.location.pathname.startsWith('/sin-centro') &&
+    !esRutaPublicaAuth(window.location.pathname)
+  ) {
+    window.location.assign('/sin-centro?reason=no_center');
   }
 });

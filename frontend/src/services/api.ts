@@ -1,9 +1,11 @@
 // frontend/src/services/api.ts
 // Configuración central de Axios para comunicarse con el Backend NestJS (:3000) o Stoplight Prism (:4010).
 // Opera exclusivamente con cookies HttpOnly (`withCredentials: true`), protección anti-CSRF
-// (`X-Requested-With: Silverback`), refresco single-flight ante 401 y soporte Contract-First para Prism en dev.
+// (`X-Requested-With: Silverback`), refresco single-flight ante 401, intercepción de `403 SIN_CENTRO_ASIGNADO`
+// y soporte Contract-First para Prism en dev.
 
 import axios, { type InternalAxiosRequestConfig } from 'axios';
+import type { AuthSessionResponseDto, UsuarioSesionDto } from '@/types/auth-api';
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api/v1';
@@ -21,11 +23,12 @@ export function esModoMockPrism(): boolean {
 
 const METODOS_MUTACION = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+// Nota: `/auth/logout` y `/auth/logout-all` NO se excluyen de refresh automático para que,
+// si el `sb_access_token` (15m) expiró pero el `sb_refresh_token` (7d/30d) sigue vigente,
+// el cliente renueve una vez el access token y revoque formalmente la sesión en PostgreSQL.
 const RUTAS_SIN_REFRESH_AUTOMATICO = [
   '/auth/login',
   '/auth/refresh',
-  '/auth/logout',
-  '/auth/logout-all',
   '/auth/cambiar-password',
   '/auth/recuperar-password',
   '/auth/restablecer-password',
@@ -46,19 +49,42 @@ interface AxiosRequestConfigConReintento extends InternalAxiosRequestConfig {
 
 export type MotivoSesionExpirada = 'session_expired' | 'inactive';
 export type ManejadorSesionExpirada = (motivo: MotivoSesionExpirada) => void;
+export type ManejadorSesionRefrescada = (usuario: UsuarioSesionDto) => void;
+export type ManejadorSinCentroAsignado = () => void;
 
 let manejadorSesionExpirada: ManejadorSesionExpirada | null = null;
+let manejadorSesionRefrescada: ManejadorSesionRefrescada | null = null;
+let manejadorSinCentroAsignado: ManejadorSinCentroAsignado | null = null;
 let refreshEnCurso: Promise<void> | null = null;
 
 /**
- * Registra el callback global (conectado por `auth.store.ts` en FE-BFF-02)
- * que limpia stores operativos y redirige a `/login?reason=session_expired`
+ * Registra el callback global que limpia stores operativos y redirige a `/login?reason=session_expired`
  * cuando el refresh single-flight falla o la cuenta es inhabilitada.
  */
 export function registrarManejadorSesionExpirada(
   handler: ManejadorSesionExpirada | null,
 ): void {
   manejadorSesionExpirada = handler;
+}
+
+/**
+ * Registra el callback global que sincroniza `auth.store` y `layout.store` cuando `POST /auth/refresh`
+ * renueva la sesión (ej. tras cambio inmediato de plantel o intercambio bienal A <-> B con `token_version++`).
+ */
+export function registrarManejadorSesionRefrescada(
+  handler: ManejadorSesionRefrescada | null,
+): void {
+  manejadorSesionRefrescada = handler;
+}
+
+/**
+ * Registra el callback global para redirigir a `/sin-centro?reason=no_center` cuando un endpoint
+ * operativo responde `403 SIN_CENTRO_ASIGNADO` (desasignación en vivo).
+ */
+export function registrarManejadorSinCentroAsignado(
+  handler: ManejadorSinCentroAsignado | null,
+): void {
+  manejadorSinCentroAsignado = handler;
 }
 
 function esRutaExcluidaDeRefresh(url?: string): boolean {
@@ -94,6 +120,20 @@ function notificarSesionExpirada(motivo: MotivoSesionExpirada): void {
   }
 }
 
+function notificarSinCentroAsignado(): void {
+  if (manejadorSinCentroAsignado) {
+    manejadorSinCentroAsignado();
+    return;
+  }
+
+  if (
+    typeof window !== 'undefined' &&
+    !window.location.pathname.startsWith('/sin-centro')
+  ) {
+    window.location.assign('/sin-centro?reason=no_center');
+  }
+}
+
 /**
  * Ejecuta un único `POST /auth/refresh` concurrente (cola single-flight).
  * Si varias peticiones reciben `401` al mismo tiempo, todas esperan la misma promesa.
@@ -115,11 +155,15 @@ function ejecutarRefreshSingleFlight(): Promise<void> {
     }
 
     refreshEnCurso = axios
-      .post(`${API_BASE_URL}/auth/refresh`, undefined, {
+      .post<AuthSessionResponseDto>(`${API_BASE_URL}/auth/refresh`, undefined, {
         withCredentials: true,
         headers,
       })
-      .then(() => undefined)
+      .then((res) => {
+        if (res.data?.usuario && manejadorSesionRefrescada) {
+          manejadorSesionRefrescada(res.data.usuario);
+        }
+      })
       .catch((errorRefresh: unknown) => {
         const errorApi = extraerErrorApi(errorRefresh);
         const motivo: MotivoSesionExpirada =
@@ -175,7 +219,9 @@ api.interceptors.request.use(
   (error: unknown) => Promise.reject(error),
 );
 
-// Interceptor de respuesta: cola single-flight para renovar sesión ante 401
+// Interceptor de respuesta:
+// 1. Redirige a `/sin-centro?reason=no_center` ante `403 SIN_CENTRO_ASIGNADO`.
+// 2. Ejecuta cola single-flight para renovar sesión ante `401`.
 api.interceptors.response.use(
   (response) => response,
   async (error: unknown) => {
@@ -184,6 +230,13 @@ api.interceptors.response.use(
     }
 
     const status = error.response?.status;
+    const errorNormalizado = extraerErrorApi(error);
+
+    if (status === 403 && errorNormalizado.violationCode === 'SIN_CENTRO_ASIGNADO') {
+      notificarSinCentroAsignado();
+      return Promise.reject(error);
+    }
+
     const configOriginal = error.config as AxiosRequestConfigConReintento | undefined;
 
     if (
@@ -196,7 +249,6 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    const errorNormalizado = extraerErrorApi(error);
     if (errorNormalizado.violationCode === 'CUENTA_INACTIVA') {
       notificarSesionExpirada('inactive');
       return Promise.reject(error);
