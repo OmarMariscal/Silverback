@@ -34,7 +34,8 @@ export class AuditoresController {
     
     // 4. Empaquetamos
     const query = {
-      usuarioActualId: sesion.usuario_id
+      usuarioActualId: sesion.usuario_id,
+      centroId: sesion.centro_id,
     };
 
     return await this.auditoresService.getAuditores(query);

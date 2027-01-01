@@ -52,15 +52,21 @@ export class ActividadMapper implements Mapper<
     // Esto protege a la Entidad para hacer validaciones de autorización (CQRS).
     if (raw.poa) {
       const estadoPoaDominio = traducirEstadoPoaADominio(raw.poa.estado);
-      const idContralor = raw.poa.contralor?.usuario_id || null;
-      const idJefa = raw.poa.contralor?.jefa?.usuario_id || null;
+      const centroId = raw.poa.centro_id;
+      const idUsuarioJefaCentro = raw.poa.centro?.jefa?.usuario_id ?? null;
       const anioFiscal = raw.poa.anio_fiscal;
+      const auditoresUsuariosIds = raw.auditores
+        ? raw.auditores
+            .map((rel) => rel.auditor?.usuario_id)
+            .filter((uid): uid is string => typeof uid === 'string')
+        : [];
 
       actividad.inyectarContextoDeSeguridad(
         estadoPoaDominio,
-        idContralor,
-        idJefa,
+        centroId,
+        idUsuarioJefaCentro,
         anioFiscal,
+        auditoresUsuariosIds,
       );
     }
 

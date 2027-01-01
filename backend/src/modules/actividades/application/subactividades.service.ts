@@ -89,6 +89,12 @@ export class SubactividadesService {
     const paginacionParams = PaginacionMapper.toParams(paginacionDto);
     const filtros: FiltrosSupervision = {
       usuarioUuid: usuarioActual.usuario_id,
+      ctx: {
+        usuarioId: usuarioActual.usuario_id,
+        rol: usuarioActual.rol,
+        centroId: usuarioActual.centro_id,
+        perfilId: usuarioActual.perfil_id,
+      },
     };
 
     //2. Obtener datos y metadatos desde infraestructura
@@ -116,6 +122,12 @@ export class SubactividadesService {
     // 2. Adaptación de Filtros (De singular DTO a plural de Repositorio)
     const filtros: FiltrosDirectorio = {
       usuarioUuid: usuarioActual.usuario_id,
+      ctx: {
+        usuarioId: usuarioActual.usuario_id,
+        rol: usuarioActual.rol,
+        centroId: usuarioActual.centro_id,
+        perfilId: usuarioActual.perfil_id,
+      },
       search: dto.search,
       centroUuid: dto.centro_uuid,
 
@@ -158,6 +170,12 @@ export class SubactividadesService {
       await this.subActividadQueryRepository.obtenerPorActividadIdParaPoa({
         usuarioUuid: usuarioActual.usuario_id,
         actividadId: actividadId,
+        ctx: {
+          usuarioId: usuarioActual.usuario_id,
+          rol: usuarioActual.rol,
+          centroId: usuarioActual.centro_id,
+          perfilId: usuarioActual.perfil_id,
+        },
       });
 
     // Validar que se encontró
@@ -181,7 +199,16 @@ export class SubactividadesService {
 
     const rawSubActividadesList =
       await this.subActividadQueryRepository.obtenerPorActividadIdParaPoaSeleccionadas(
-        { usuarioUuid: usuarioActual.usuario_id, actividadId: actividadId },
+        {
+          usuarioUuid: usuarioActual.usuario_id,
+          actividadId: actividadId,
+          ctx: {
+            usuarioId: usuarioActual.usuario_id,
+            rol: usuarioActual.rol,
+            centroId: usuarioActual.centro_id,
+            perfilId: usuarioActual.perfil_id,
+          },
+        },
       );
 
     //Fail Firs
@@ -405,6 +432,12 @@ export class SubactividadesService {
       await this.subActividadQueryRepository.obtenerProximasAVencer({
         limite: limite,
         usuarioUuid: usuarioActual.usuario_id,
+        ctx: {
+          usuarioId: usuarioActual.usuario_id,
+          rol: usuarioActual.rol,
+          centroId: usuarioActual.centro_id,
+          perfilId: usuarioActual.perfil_id,
+        },
       });
 
     //Fail First
@@ -450,6 +483,7 @@ export class SubactividadesService {
             mimeType: dto.mime_type,
             pesoBytes: dto.peso_bytes,
           },
+          usuarioActual.centro_id,
         );
 
         await this.subActividadRepository.guardarEvidencia(evidencia, tx);
@@ -520,6 +554,7 @@ export class SubactividadesService {
           usuarioActual.usuario_id,
           evidencia,
           metadataStorage.pesoBytes,
+          usuarioActual.centro_id,
         );
 
         await this.subActividadRepository.guardarEvidencia(evidencia, tx);
@@ -575,6 +610,7 @@ export class SubactividadesService {
           usuarioActual.actor,
           usuarioActual.usuario_id,
           evidencia,
+          usuarioActual.centro_id,
         );
 
         await this.subActividadRepository.eliminarEvidencia(archivoId, tx);
@@ -628,6 +664,7 @@ export class SubactividadesService {
               evidenciasEnBorrador,
               evidenciasIdsSeleccionados: dto.evidencias_ids,
             },
+            usuarioActual.centro_id,
           );
 
         await this.subActividadRepository.registrarEntregaYActualizarSubActividad(
@@ -737,6 +774,7 @@ export class SubactividadesService {
     subActividad.validarAccesoLecturaEvidencia(
       usuarioActual.actor,
       usuarioActual.usuario_id,
+      usuarioActual.centro_id,
     );
 
     // 3. Cargar datos del repositorio de consultas (vista completa)
@@ -896,6 +934,7 @@ export class SubactividadesService {
     subActividad.validarAccesoLecturaEvidencia(
       usuarioActual.actor,
       usuarioActual.usuario_id,
+      usuarioActual.centro_id,
     );
 
     const tipo = subActividad.getTipo();
@@ -938,6 +977,7 @@ export class SubactividadesService {
     subActividad.validarAccesoLecturaEvidencia(
       usuarioActual.actor,
       usuarioActual.usuario_id,
+      usuarioActual.centro_id,
     );
 
     const detalle = await this.subActividadQueryRepository.obtenerVersionDetalle(
@@ -1006,6 +1046,7 @@ export class SubactividadesService {
         ? detalle.fecha_dictamen.toISOString()
         : null,
       dictaminado_por: detalle.dictaminado_por,
+      enviado_por: detalle.enviado_por,
       observaciones,
     };
   }
@@ -1028,6 +1069,7 @@ export class SubactividadesService {
     subActividad.validarAccesoLecturaEvidencia(
       usuarioActual.actor,
       usuarioActual.usuario_id,
+      usuarioActual.centro_id,
     );
 
     // Validar IDOR: el archivo debe pertenecer a la versión y ésta a la sub-actividad

@@ -15,6 +15,7 @@ import {
   Get,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   UseGuards,
@@ -93,7 +94,7 @@ export class PoasController {
   @RequirePermissions(Permisos.GESTIONAR_CONTENIDO_POA)
   @Post(':poaid/actividades')
   async agregarActividades(
-    @Param('poaid') poaId: string,
+    @Param('poaid', ParseUUIDPipe) poaId: string,
     @Body() dto: CrearActividadesDto,
     @UsuarioActual() usuario: SesionUsuario,
   ): Promise<CrearActividadesResponseDto> {
@@ -108,6 +109,7 @@ export class PoasController {
     summary: 'Presentar la poa para el envio',
     description: 'Prepara a la POA para poder enviarse a la jefatura',
   })
+  @RequirePermissions(Permisos.GESTIONAR_TRABAJO_POA)
   @Post(':poaid/presentar')
   @ApiResponse({
     status: HttpStatus.UNPROCESSABLE_ENTITY,
@@ -120,7 +122,7 @@ export class PoasController {
   })
   presentarPoa(
     @UsuarioActual() usuarioActual: SesionUsuario,
-    @Param('poaid') poaId: string,
+    @Param('poaid', ParseUUIDPipe) poaId: string,
   ) {
     return this.poaService.presentarPoa({ usuarioActual, poaId });
   }
@@ -135,10 +137,11 @@ export class PoasController {
     description: 'Se regresa el estado de la POA de enviada a en progreso',
     type: CancelarPoaResponseaDto,
   })
+  @RequirePermissions(Permisos.GESTIONAR_TRABAJO_POA)
   @Post(':poaid/cancelar-envio')
   cancelarEnvio(
     @UsuarioActual() usuarioActual: SesionUsuario,
-    @Param('poaid') poaId: string,
+    @Param('poaid', ParseUUIDPipe) poaId: string,
   ): Promise<CancelarPoaResponseaDto> {
     return this.poaService.cancelarEnvio({ usuarioActual, poaId });
   }
@@ -156,7 +159,7 @@ export class PoasController {
   @Post(':poaid/devolver')
   devolverPoa(
     @UsuarioActual() usuarioActual: SesionUsuario,
-    @Param('poaid') poaId: string,
+    @Param('poaid', ParseUUIDPipe) poaId: string,
     @Body() dto: DevolverPoaDto,
   ): Promise<DevolverPoaResponseDto> {
     return this.poaService.devolverPoa({ usuarioActual, poaId, dto });
@@ -175,7 +178,7 @@ export class PoasController {
   @Post(':poaid/autorizar')
   autorizarPoa(
     @UsuarioActual() usuarioActual: SesionUsuario,
-    @Param('poaid') poaId: string,
+    @Param('poaid', ParseUUIDPipe) poaId: string,
   ): Promise<AutorizarPoaResponseDto> {
     return this.poaService.autorizarPoa({ usuarioActual, poaId });
   }

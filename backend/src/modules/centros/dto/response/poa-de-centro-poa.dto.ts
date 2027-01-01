@@ -34,8 +34,9 @@ export class PoaDeCentroPoaDto {
   centro: PoaDeCentroCentroDto;
 
   @ApiProperty({
-    description: 'Contralor dueño de la POA',
-    type: PoaDeCentroContralorDto,
+    description: 'Contralor titular vigente del centro (null si está vacante)',
+    type: () => PoaDeCentroContralorDto,
+    nullable: true,
   })
-  contralor: PoaDeCentroContralorDto;
+  contralor: PoaDeCentroContralorDto | null;
 }

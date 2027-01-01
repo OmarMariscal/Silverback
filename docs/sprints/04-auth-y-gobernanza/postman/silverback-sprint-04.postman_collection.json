@@ -1,0 +1,195 @@
+{
+  "info": {
+    "name": "Silverback — Sprint 04 (Auth y Gobernanza)",
+    "description": "Flujos de autenticación por cookies HttpOnly + X-Requested-With: Silverback, rotación A↔B, invitaciones y aislamiento Multi-Jefa.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api/v1" },
+    { "key": "csrfHeader", "value": "Silverback" },
+    { "key": "password", "value": "Admin123!" },
+    { "key": "centroCuceiId", "value": "c1111111-1111-4111-8111-111111111101" },
+    { "key": "centroCuceaId", "value": "c2222222-2222-4222-8222-222222222201" },
+    { "key": "contralorCuceiUsuarioId", "value": "a8f99f0d-c949-4feb-b849-44a5305e2f45" },
+    { "key": "contralorCuvallesUsuarioId", "value": "b8f99f0d-c949-4feb-b849-44a5305e2f46" },
+    { "key": "invitacionId", "value": "" },
+    { "key": "invitacionToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Autenticación (Cookies HttpOnly)",
+      "item": [
+        {
+          "name": "Login CONTRALOR_GENERAL",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "{{csrfHeader}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"admin@contraloria.udg.mx\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login JEFA_1 (CUCEI, CUVALLES, CUCEA vacante)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "{{csrfHeader}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"jefa@contraloria.udg.mx\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login JEFA_2 (CUCS, CUCSH, CUTONALA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "{{csrfHeader}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"jefa2@contraloria.udg.mx\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "GET /auth/me",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auth/me"
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Requested-With", "value": "{{csrfHeader}}" }],
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Rotación de Centro (A ↔ B)",
+      "item": [
+        {
+          "name": "Intercambiar Contralores A ↔ B",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "{{csrfHeader}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contralor_a_usuario_id\": \"{{contralorCuceiUsuarioId}}\",\n  \"contralor_b_usuario_id\": \"{{contralorCuvallesUsuarioId}}\",\n  \"motivo\": \"Prueba de rotación A↔B\"\n}"
+            },
+            "url": "{{baseUrl}}/personal/contralores/intercambiar"
+          }
+        },
+        {
+          "name": "Historial de centros del Contralor",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/personal/usuarios/{{contralorCuceiUsuarioId}}/historial-centros"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Invitaciones",
+      "item": [
+        {
+          "name": "Listar invitaciones",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/personal/invitaciones"
+          }
+        },
+        {
+          "name": "Emitir invitación (Contralor CUCEA vacante)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "{{csrfHeader}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"nuevo.titular@udg.mx\",\n  \"nombre_completo\": \"Mtra. Titular Prueba\",\n  \"rol\": \"CONTRALOR\",\n  \"centro_id\": \"{{centroCuceaId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/personal/invitaciones"
+          }
+        },
+        {
+          "name": "Validar token de invitación",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "{{csrfHeader}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{invitacionToken}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/invitaciones/validar"
+          }
+        },
+        {
+          "name": "Revocar invitación",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Requested-With", "value": "{{csrfHeader}}" }],
+            "url": "{{baseUrl}}/personal/invitaciones/{{invitacionId}}/revocar"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Verificación Multi-Jefa y Centros (CONTRALOR_GENERAL)",
+      "item": [
+        {
+          "name": "GET /centros (Global CONTRALOR_GENERAL)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/centros"
+          }
+        },
+        {
+          "name": "GET /poas/supervision/centros (aislado por Jefa)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/poas/supervision/centros"
+          }
+        },
+        {
+          "name": "GET /catalogos/centros (aislado por jurisdicción)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/catalogos/centros"
+          }
+        },
+        {
+          "name": "GET /centros/:cucei/poa (200 JEFA_1 / 404 JEFA_2)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/centros/{{centroCuceiId}}/poa"
+          }
+        }
+      ]
+    }
+  ]
+}

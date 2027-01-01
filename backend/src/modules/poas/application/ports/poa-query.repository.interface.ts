@@ -28,5 +28,7 @@ export interface IPoaQueryRepository {
     filtros: FiltrosSupervisionCentros,
   ): Promise<SupervisionCentroResult[]>;
 
-
+  obtenerAuditoresParaValidacion(
+    auditoresIds: string[],
+  ): Promise<{ id: string; centro_id: string | null; usuario_estado: string }[]>;
 }

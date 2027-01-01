@@ -11,8 +11,7 @@ export const SubActividadEjecucionInclude =
         },
         poa: {
           include: {
-            centro: true,
-            contralor: {
+            centro: {
               include: {
                 jefa: true,
               },

@@ -14,6 +14,9 @@ import { TipoSubActividad } from './tipos-de-actividades.enum';
 
 const ID_SUBACTIVIDAD = '3fa85f64-5717-4562-b3fc-2c963f66afa6';
 const ID_CONTRALOR = '11111111-1111-4111-8111-111111111111';
+const ID_CENTRO_CUCEI = 'centro-cucei-uuid';
+const ID_CENTRO_CUCS = 'centro-cucs-uuid';
+const ID_AUDITOR_USUARIO = '44444444-4444-4444-8444-444444444444';
 const ID_JEFA_1 = '22222222-2222-4222-8222-222222222222';
 const ID_JEFA_2 = '33333333-3333-4333-8333-333333333333';
 const ID_ENTREGA_V1 = 'e1111111-aaaa-4bbb-8ccc-dddddddddddd';
@@ -44,7 +47,7 @@ function crearSubactividadEnRevision(
 
   subactividad.inyectarContextoEjecucion({
     poaEstado: EstadosPoa.AUTORIZADA,
-    idUsuarioContralor: ID_CONTRALOR,
+    centroId: ID_CENTRO_CUCEI,
     idUsuarioJefa: ID_JEFA_1,
     auditoresUsuariosIds: [],
     centroClave: 'CUCEI',
@@ -673,5 +676,102 @@ describe('SubactividadEntity — Dictamen Acumulativo y Aislamiento (Nivel 1)', 
     );
     expect(subactividad.getEstado()).toBe(EstadosActividades.EN_REVISION);
     expect(entregaV3.getEstadoDictamen()).toBe(EstadosDictamen.EN_REVISION);
+  });
+
+  it('valida tenencia por centroId (rotación), auditor por usuario_id y trazabilidad enviadoPorUsuarioId', () => {
+    const actorContralor = crearActor(Roles.CONTRALOR);
+    const actorAuditor = crearActor(Roles.AUDITOR);
+
+    const subactividad = crearSubactividadEnRevision({
+      auditoresUsuariosIds: [ID_AUDITOR_USUARIO],
+    });
+    // Contralor vigente en el centro sí accede
+    expect(() =>
+      subactividad.validarAccesoLecturaEvidencia(
+        actorContralor,
+        ID_CONTRALOR,
+        ID_CENTRO_CUCEI,
+      ),
+    ).not.toThrow();
+
+    // Contralor rotado a otro centro (o sin centro) es rechazado
+    expect(
+      capturarReglaNegocioException(() =>
+        subactividad.validarAccesoLecturaEvidencia(
+          actorContralor,
+          ID_CONTRALOR,
+          ID_CENTRO_CUCS,
+        ),
+      ).codigoViolado,
+    ).toBe(CodigoDeViolacion.ACCESO_DENEGADO);
+
+    // Auditor asignado por usuario_id en mismo centro sí accede
+    expect(() =>
+      subactividad.validarAccesoLecturaEvidencia(
+        actorAuditor,
+        ID_AUDITOR_USUARIO,
+        ID_CENTRO_CUCEI,
+      ),
+    ).not.toThrow();
+
+    // Auditor en otro centro es rechazado aunque esté en la lista
+    expect(
+      capturarReglaNegocioException(() =>
+        subactividad.validarAccesoLecturaEvidencia(
+          actorAuditor,
+          ID_AUDITOR_USUARIO,
+          ID_CENTRO_CUCS,
+        ),
+      ).codigoViolado,
+    ).toBe(CodigoDeViolacion.ACCESO_DENEGADO);
+
+    // consolidarEntregaARevision asigna enviadoPorUsuarioId = idUsuarioActual
+    const subDevuelta = new SubactividadEntity(
+      ID_SUBACTIVIDAD,
+      '05.1',
+      'Tarea con evidencia',
+      EstadosActividades.DEVUELTA,
+      TipoSubActividad.AUDITORIA,
+      FECHA_INICIO,
+      FECHA_TERMINO,
+      FECHA_ENVIO,
+      null,
+      null,
+      2026,
+    );
+    subDevuelta.inyectarContextoEjecucion({
+      poaEstado: EstadosPoa.AUTORIZADA,
+      centroId: ID_CENTRO_CUCEI,
+      idUsuarioJefa: ID_JEFA_1,
+      auditoresUsuariosIds: [],
+      centroClave: 'CUCEI',
+      anioFiscal: 2026,
+      ultimaVersionEntrega: 1,
+    });
+    const evidencia = subDevuelta.registrarIntencionCargaEvidencia(
+      actorContralor,
+      ID_CONTRALOR,
+      {
+        archivoId: 'ev-1',
+        nombreOriginal: 'soporte.pdf',
+        mimeType: 'application/pdf',
+        pesoBytes: 1024,
+      },
+      ID_CENTRO_CUCEI,
+    );
+    evidencia.confirmarCarga(1024);
+
+    const { entrega } = subDevuelta.consolidarEntregaARevision(
+      actorContralor,
+      ID_CONTRALOR,
+      {
+        entregaId: 'entrega-v2-uuid',
+        comentariosEntrega: 'Reenvío actualizado',
+        evidenciasEnBorrador: [evidencia],
+        fechaEnvio: FECHA_ENVIO,
+      },
+      ID_CENTRO_CUCEI,
+    );
+    expect(entrega.getEnviadoPorUsuarioId()).toBe(ID_CONTRALOR);
   });
 });

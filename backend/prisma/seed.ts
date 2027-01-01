@@ -6,12 +6,14 @@ import {
   EstadoPoa,
   EstadoSubActividad,
   EstadoDictamen,
+  EstadoInvitacion,
   EstadoSolvencia,
   EstadoArchivoEvidencia,
+  EstadoUsuario,
 } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 
 // ==========================================
 // CONEXIÓN A BASE DE DATOS (PRISMA 7 + PG)
@@ -27,6 +29,7 @@ const prisma = new PrismaClient({
 // ==========================================
 export const SEED_IDS = {
   usuarios: {
+    contralorGeneral: '00000000-0000-4000-8000-000000000001',
     jefa1: '11111111-1111-4111-8111-111111111111',
     jefa2: '11111111-1111-4111-8111-111111111112',
     contralorCucei: 'a8f99f0d-c949-4feb-b849-44a5305e2f45',
@@ -35,6 +38,7 @@ export const SEED_IDS = {
     contralorCucea: 'd8f99f0d-c949-4feb-b849-44a5305e2f48',
     contralorCucsh: 'e8f99f0d-c949-4feb-b849-44a5305e2f49',
     contralorCutonala: 'f8f99f0d-c949-4feb-b849-44a5305e2f50',
+    contralorSinCentro: '99999999-9999-4999-8999-999999999901',
     auditorCucei1: '22222222-2222-4222-8222-222222222222',
     auditorCucei2: '33333333-3333-4333-8333-333333333333',
     auditorCuvalles: '44444444-4444-4444-8444-444444444444',
@@ -225,6 +229,7 @@ interface PoaContextoSeed {
   anioFiscal: number;
   centroClave: string;
   jefaUsuarioId: string;
+  enviadoPorUsuarioId?: string | null;
 }
 
 const validarObservacionesCoherentes = (
@@ -443,6 +448,7 @@ const crearSubactividadConCadena = async (
         comentario_dictamen: ent.comentario_dictamen,
         autorizada_con_pendientes: ent.autorizada_con_pendientes ?? false,
         dictaminado_por_usuario_id: esDictaminada ? ctx.jefaUsuarioId : null,
+        enviado_por_usuario_id: ctx.enviadoPorUsuarioId ?? null,
         fecha_envio: ent.fecha_envio,
         fecha_dictamen: ent.fecha_dictamen,
       },
@@ -607,6 +613,11 @@ async function main(): Promise<void> {
   // 1. LIMPIEZA EN ORDEN INVERSO ESTRICTO DE LLAVES FORÁNEAS (IDEMPOTENCIA)
   // -------------------------------------------------------------------------
   console.log('🧹 Limpiando base de datos en orden inverso de dependencias...');
+  await prisma.bitacoraSeguridad.deleteMany();
+  await prisma.historialAsignacionCentro.deleteMany();
+  await prisma.tokenRecuperacion.deleteMany();
+  await prisma.invitacionUsuario.deleteMany();
+  await prisma.sesionUsuario.deleteMany();
   await prisma.observacion.deleteMany();
   await prisma.evidencia.deleteMany();
   await prisma.entregaSubActividad.deleteMany();
@@ -625,56 +636,20 @@ async function main(): Promise<void> {
   const passwordHash = await bcrypt.hash('Admin123!', 10);
 
   // -------------------------------------------------------------------------
-  // 2. CENTROS UNIVERSITARIOS (3 PARA JEFA_1, 3 PARA JEFA_2)
+  // 2. CONTRALOR GENERAL Y JEFATURAS (PARA ASIGNAR CentroUniversitario.jefa_id)
   // -------------------------------------------------------------------------
-  console.log('🏫 Creando Centros Universitarios...');
-  const cucei = await prisma.centroUniversitario.create({
+  console.log('👥 Creando Contralor General y Jefaturas...');
+  const usuarioContralorGeneral = await prisma.usuario.create({
     data: {
-      id: SEED_IDS.centros.cucei,
-      clave: 'CUCEI',
-      nombre: 'Centro Universitario de Ciencias Exactas e Ingenierías',
-    },
-  });
-  const cuvalles = await prisma.centroUniversitario.create({
-    data: {
-      id: SEED_IDS.centros.cuvalles,
-      clave: 'CUVALLES',
-      nombre: 'Centro Universitario de los Valles',
-    },
-  });
-  const cucs = await prisma.centroUniversitario.create({
-    data: {
-      id: SEED_IDS.centros.cucs,
-      clave: 'CUCS',
-      nombre: 'Centro Universitario de Ciencias de la Salud',
-    },
-  });
-  const cucea = await prisma.centroUniversitario.create({
-    data: {
-      id: SEED_IDS.centros.cucea,
-      clave: 'CUCEA',
-      nombre: 'Centro Universitario de Ciencias Económico Administrativas',
-    },
-  });
-  const cucsh = await prisma.centroUniversitario.create({
-    data: {
-      id: SEED_IDS.centros.cucsh,
-      clave: 'CUCSH',
-      nombre: 'Centro Universitario de Ciencias Sociales y Humanidades',
-    },
-  });
-  const cutonala = await prisma.centroUniversitario.create({
-    data: {
-      id: SEED_IDS.centros.cutonala,
-      clave: 'CUTONALA',
-      nombre: 'Centro Universitario de Tonalá',
+      id: SEED_IDS.usuarios.contralorGeneral,
+      nombre_completo: 'Mtro. Ernesto Guzmán Herrera',
+      correo: 'admin@contraloria.udg.mx',
+      password_encriptada: passwordHash,
+      rol: RolUsuario.CONTRALOR_GENERAL,
+      estado: EstadoUsuario.ACTIVO,
     },
   });
 
-  // -------------------------------------------------------------------------
-  // 3. ESTRUCTURA MULTI-JEFA, CONTRALORES Y AUDITORES
-  // -------------------------------------------------------------------------
-  console.log('👥 Creando Jefaturas, Contralores y Auditores...');
   const usuarioJefa1 = await prisma.usuario.create({
     data: {
       id: SEED_IDS.usuarios.jefa1,
@@ -682,6 +657,7 @@ async function main(): Promise<void> {
       correo: 'jefa@contraloria.udg.mx',
       password_encriptada: passwordHash,
       rol: RolUsuario.JEFA,
+      estado: EstadoUsuario.ACTIVO,
       jefa: { create: {} },
     },
     include: { jefa: true },
@@ -695,12 +671,70 @@ async function main(): Promise<void> {
       correo: 'jefa2@contraloria.udg.mx',
       password_encriptada: passwordHash,
       rol: RolUsuario.JEFA,
+      estado: EstadoUsuario.ACTIVO,
       jefa: { create: {} },
     },
     include: { jefa: true },
   });
   const jefa2Id = usuarioJefa2.jefa!.id;
 
+  // -------------------------------------------------------------------------
+  // 3. CENTROS UNIVERSITARIOS (JEFA_1: CUCEI, CUVALLES, CUCEA vacante; JEFA_2: CUCS, CUCSH, CUTONALA)
+  // -------------------------------------------------------------------------
+  console.log('🏫 Creando Centros Universitarios con jurisdicción por jefa_id...');
+  const cucei = await prisma.centroUniversitario.create({
+    data: {
+      id: SEED_IDS.centros.cucei,
+      clave: 'CUCEI',
+      nombre: 'Centro Universitario de Ciencias Exactas e Ingenierías',
+      jefa_id: jefa1Id,
+    },
+  });
+  const cuvalles = await prisma.centroUniversitario.create({
+    data: {
+      id: SEED_IDS.centros.cuvalles,
+      clave: 'CUVALLES',
+      nombre: 'Centro Universitario de los Valles',
+      jefa_id: jefa1Id,
+    },
+  });
+  const cucea = await prisma.centroUniversitario.create({
+    data: {
+      id: SEED_IDS.centros.cucea,
+      clave: 'CUCEA',
+      nombre: 'Centro Universitario de Ciencias Económico Administrativas',
+      jefa_id: jefa1Id,
+    },
+  });
+  const cucs = await prisma.centroUniversitario.create({
+    data: {
+      id: SEED_IDS.centros.cucs,
+      clave: 'CUCS',
+      nombre: 'Centro Universitario de Ciencias de la Salud',
+      jefa_id: jefa2Id,
+    },
+  });
+  const cucsh = await prisma.centroUniversitario.create({
+    data: {
+      id: SEED_IDS.centros.cucsh,
+      clave: 'CUCSH',
+      nombre: 'Centro Universitario de Ciencias Sociales y Humanidades',
+      jefa_id: jefa2Id,
+    },
+  });
+  const cutonala = await prisma.centroUniversitario.create({
+    data: {
+      id: SEED_IDS.centros.cutonala,
+      clave: 'CUTONALA',
+      nombre: 'Centro Universitario de Tonalá',
+      jefa_id: jefa2Id,
+    },
+  });
+
+  // -------------------------------------------------------------------------
+  // 3b. CONTRALORES Y AUDITORES (ADSCRITOS A CentroUniversitario)
+  // -------------------------------------------------------------------------
+  console.log('👥 Creando Contralores y Auditores...');
   // Contralores Jurisdicción JEFA_1
   const contralorCucei = await prisma.usuario.create({
     data: {
@@ -709,7 +743,8 @@ async function main(): Promise<void> {
       correo: 'contralor.cucei@udg.mx',
       password_encriptada: passwordHash,
       rol: RolUsuario.CONTRALOR,
-      contralor: { create: { centro_id: cucei.id, jefa_id: jefa1Id } },
+      estado: EstadoUsuario.ACTIVO,
+      contralor: { create: { centro_id: cucei.id } },
     },
     include: { contralor: true },
   });
@@ -720,23 +755,12 @@ async function main(): Promise<void> {
       correo: 'contralor.cuvalles@udg.mx',
       password_encriptada: passwordHash,
       rol: RolUsuario.CONTRALOR,
-      contralor: { create: { centro_id: cuvalles.id, jefa_id: jefa1Id } },
+      estado: EstadoUsuario.ACTIVO,
+      contralor: { create: { centro_id: cuvalles.id } },
     },
     include: { contralor: true },
   });
-  const contralorCucs = await prisma.usuario.create({
-    data: {
-      id: SEED_IDS.usuarios.contralorCucs,
-      nombre_completo: 'Dr. Roberto Mendoza Alatorre',
-      correo: 'contralor.cucs@udg.mx',
-      password_encriptada: passwordHash,
-      rol: RolUsuario.CONTRALOR,
-      contralor: { create: { centro_id: cucs.id, jefa_id: jefa1Id } },
-    },
-    include: { contralor: true },
-  });
-
-  // Contralores Jurisdicción JEFA_2
+  // Contralor INACTIVO (ex titular de CUCEA, entregas históricas preservadas vía enviado_por_usuario_id)
   const contralorCucea = await prisma.usuario.create({
     data: {
       id: SEED_IDS.usuarios.contralorCucea,
@@ -744,7 +768,24 @@ async function main(): Promise<void> {
       correo: 'contralor.cucea@udg.mx',
       password_encriptada: passwordHash,
       rol: RolUsuario.CONTRALOR,
-      contralor: { create: { centro_id: cucea.id, jefa_id: jefa2Id } },
+      estado: EstadoUsuario.INACTIVO,
+      fecha_baja: subDays(hoy, 30),
+      motivo_baja: 'Fin de periodo administrativo (seed Sprint 4).',
+      contralor: { create: { centro_id: null } },
+    },
+    include: { contralor: true },
+  });
+
+  // Contralores Jurisdicción JEFA_2
+  const contralorCucs = await prisma.usuario.create({
+    data: {
+      id: SEED_IDS.usuarios.contralorCucs,
+      nombre_completo: 'Dr. Roberto Mendoza Alatorre',
+      correo: 'contralor.cucs@udg.mx',
+      password_encriptada: passwordHash,
+      rol: RolUsuario.CONTRALOR,
+      estado: EstadoUsuario.ACTIVO,
+      contralor: { create: { centro_id: cucs.id } },
     },
     include: { contralor: true },
   });
@@ -755,7 +796,8 @@ async function main(): Promise<void> {
       correo: 'contralor.cucsh@udg.mx',
       password_encriptada: passwordHash,
       rol: RolUsuario.CONTRALOR,
-      contralor: { create: { centro_id: cucsh.id, jefa_id: jefa2Id } },
+      estado: EstadoUsuario.ACTIVO,
+      contralor: { create: { centro_id: cucsh.id } },
     },
     include: { contralor: true },
   });
@@ -766,17 +808,31 @@ async function main(): Promise<void> {
       correo: 'contralor.cutonala@udg.mx',
       password_encriptada: passwordHash,
       rol: RolUsuario.CONTRALOR,
-      contralor: { create: { centro_id: cutonala.id, jefa_id: jefa2Id } },
+      estado: EstadoUsuario.ACTIVO,
+      contralor: { create: { centro_id: cutonala.id } },
     },
     include: { contralor: true },
   });
 
-  // Auditores por Contralor (estrictamente aislados por Centro)
+  // Contralor ACTIVO sin centro asignado (para probar /sin-centro y rotación)
+  await prisma.usuario.create({
+    data: {
+      id: SEED_IDS.usuarios.contralorSinCentro,
+      nombre_completo: 'Mtro. Alejandro Torres Pineda',
+      correo: 'contralor.sincentro@udg.mx',
+      password_encriptada: passwordHash,
+      rol: RolUsuario.CONTRALOR,
+      estado: EstadoUsuario.ACTIVO,
+      contralor: { create: { centro_id: null } },
+    },
+  });
+
+  // Auditores por Centro Universitario (estrictamente aislados por centro_id)
   const crearAuditor = async (
     id: string,
     nombre: string,
     correo: string,
-    contralorId: string,
+    centroId: string,
   ): Promise<string> => {
     const u = await prisma.usuario.create({
       data: {
@@ -785,7 +841,8 @@ async function main(): Promise<void> {
         correo,
         password_encriptada: passwordHash,
         rol: RolUsuario.AUDITOR,
-        auditor: { create: { contralor_id: contralorId } },
+        estado: EstadoUsuario.ACTIVO,
+        auditor: { create: { centro_id: centroId } },
       },
       include: { auditor: true },
     });
@@ -796,50 +853,129 @@ async function main(): Promise<void> {
     SEED_IDS.usuarios.auditorCucei1,
     'Lic. Fernando Gómez Ortiz',
     'auditor.cucei1@udg.mx',
-    contralorCucei.contralor!.id,
+    cucei.id,
   );
   const audCucei2 = await crearAuditor(
     SEED_IDS.usuarios.auditorCucei2,
     'Lic. Mariana Vargas Gil',
     'auditor.cucei2@udg.mx',
-    contralorCucei.contralor!.id,
+    cucei.id,
   );
   const audCuvalles = await crearAuditor(
     SEED_IDS.usuarios.auditorCuvalles,
     'Lic. Jorge Alberto Ruiz Peña',
     'auditor.cuvalles@udg.mx',
-    contralorCuvalles.contralor!.id,
+    cuvalles.id,
   );
   const audCucs = await crearAuditor(
     SEED_IDS.usuarios.auditorCucs,
     'Lic. Elena Patricia Flores Díaz',
     'auditor.cucs@udg.mx',
-    contralorCucs.contralor!.id,
+    cucs.id,
   );
   const audCucea1 = await crearAuditor(
     SEED_IDS.usuarios.auditorCucea1,
     'Lic. Andrés Salazar Márquez',
     'auditor.cucea1@udg.mx',
-    contralorCucea.contralor!.id,
+    cucea.id,
   );
-  const audCucea2 = await crearAuditor(
-    SEED_IDS.usuarios.auditorCucea2,
-    'C.P. Paola Gutiérrez Nava',
-    'auditor.cucea2@udg.mx',
-    contralorCucea.contralor!.id,
-  );
+  const audCucea2 = audCucea1;
   const audCucsh = await crearAuditor(
     SEED_IDS.usuarios.auditorCucsh,
     'Lic. Gabriela Ponce León',
     'auditor.cucsh@udg.mx',
-    contralorCucsh.contralor!.id,
+    cucsh.id,
   );
   const audCutonala = await crearAuditor(
     SEED_IDS.usuarios.auditorCutonala,
     'Lic. Ricardo Méndez Velasco',
     'auditor.cutonala@udg.mx',
-    contralorCutonala.contralor!.id,
+    cutonala.id,
   );
+
+  // Historial inicial de asignaciones + Invitaciones PENDIENTE (US_08–US_13)
+  await prisma.historialAsignacionCentro.createMany({
+    data: [
+      {
+        usuario_id: contralorCucei.id,
+        centro_id: cucei.id,
+        rol: RolUsuario.CONTRALOR,
+        fecha_inicio: subDays(hoy, 365),
+        motivo: 'Asignación inicial (seed Sprint 4).',
+        asignado_por_usuario_id: usuarioContralorGeneral.id,
+      },
+      {
+        usuario_id: contralorCuvalles.id,
+        centro_id: cuvalles.id,
+        rol: RolUsuario.CONTRALOR,
+        fecha_inicio: subDays(hoy, 365),
+        motivo: 'Asignación inicial (seed Sprint 4).',
+        asignado_por_usuario_id: usuarioContralorGeneral.id,
+      },
+      {
+        usuario_id: contralorCucea.id,
+        centro_id: cucea.id,
+        rol: RolUsuario.CONTRALOR,
+        fecha_inicio: subDays(hoy, 400),
+        fecha_fin: subDays(hoy, 30),
+        motivo: 'Baja lógica: CUCEA queda vacante bajo JEFA_1.',
+        asignado_por_usuario_id: usuarioContralorGeneral.id,
+      },
+      {
+        usuario_id: contralorCucs.id,
+        centro_id: cucs.id,
+        rol: RolUsuario.CONTRALOR,
+        fecha_inicio: subDays(hoy, 365),
+        motivo: 'Asignación inicial (seed Sprint 4).',
+        asignado_por_usuario_id: usuarioContralorGeneral.id,
+      },
+      {
+        usuario_id: contralorCucsh.id,
+        centro_id: cucsh.id,
+        rol: RolUsuario.CONTRALOR,
+        fecha_inicio: subDays(hoy, 365),
+        motivo: 'Asignación inicial (seed Sprint 4).',
+        asignado_por_usuario_id: usuarioContralorGeneral.id,
+      },
+      {
+        usuario_id: contralorCutonala.id,
+        centro_id: cutonala.id,
+        rol: RolUsuario.CONTRALOR,
+        fecha_inicio: subDays(hoy, 365),
+        motivo: 'Asignación inicial (seed Sprint 4).',
+        asignado_por_usuario_id: usuarioContralorGeneral.id,
+      },
+    ],
+  });
+
+  await prisma.invitacionUsuario.createMany({
+    data: [
+      {
+        correo: 'nuevo.contralor.cucea@udg.mx',
+        nombre_completo: 'Mtra. Laura Sánchez Herrera',
+        rol: RolUsuario.CONTRALOR,
+        centro_id: cucea.id,
+        estado: EstadoInvitacion.PENDIENTE,
+        token_hash: createHash('sha256')
+          .update('seed-invitacion-contralor-cucea-token')
+          .digest('hex'),
+        expira_en: addDays(hoy, 7),
+        invitado_por_usuario_id: usuarioJefa1.id,
+      },
+      {
+        correo: 'nuevo.auditor.cucei@udg.mx',
+        nombre_completo: 'Lic. Diego Ramos Castañeda',
+        rol: RolUsuario.AUDITOR,
+        centro_id: cucei.id,
+        estado: EstadoInvitacion.PENDIENTE,
+        token_hash: createHash('sha256')
+          .update('seed-invitacion-auditor-cucei-token')
+          .digest('hex'),
+        expira_en: addDays(hoy, 7),
+        invitado_por_usuario_id: usuarioJefa1.id,
+      },
+    ],
+  });
 
   // -------------------------------------------------------------------------
   // 4. BANCO DE ACTIVIDADES (PLANTILLAS)
@@ -1021,15 +1157,15 @@ async function main(): Promise<void> {
     },
   });
 
-  // POAs JEFA_2
+  // POAs CUCEA (vacante bajo JEFA_1, histórico enviado por Contralor INACTIVO)
   const poaCuceaActual = await prisma.poa.create({
     data: {
       anio_fiscal: anioActual,
       estado: EstadoPoa.AUTORIZADO,
-      contralor_id: contralorCucea.contralor!.id,
+      contralor_id: null,
       centro_id: cucea.id,
       fecha_aprobado: subDays(hoy, 68),
-      mensaje_resolucion: `Plan Operativo Anual ${anioActual} autorizado formalmente por la Jefatura 2.`,
+      mensaje_resolucion: `Plan Operativo Anual ${anioActual} autorizado formalmente por la Jefatura 1 (centro actualmente vacante).`,
       ultima_secuencia_actividad: 4,
     },
   });
@@ -1080,6 +1216,7 @@ async function main(): Promise<void> {
     anioFiscal: anioActual,
     centroClave: 'CUCEI',
     jefaUsuarioId: SEED_IDS.usuarios.jefa1,
+    enviadoPorUsuarioId: SEED_IDS.usuarios.contralorCucei,
   };
 
   // Act 001: Caso (a) AUDITORIA V1 EN_REVISION + Sub DEVUELTA CRITICO
@@ -1970,6 +2107,7 @@ async function main(): Promise<void> {
     anioFiscal: anioAnterior,
     centroClave: 'CUCEI',
     jefaUsuarioId: SEED_IDS.usuarios.jefa1,
+    enviadoPorUsuarioId: SEED_IDS.usuarios.contralorCucei,
   };
 
   await crearActividadConSubactividades(ctxCucei2025, {
@@ -2189,7 +2327,8 @@ async function main(): Promise<void> {
     poaEstado: EstadoPoa.DEVUELTA,
     anioFiscal: anioActual,
     centroClave: 'CUCS',
-    jefaUsuarioId: SEED_IDS.usuarios.jefa1,
+    jefaUsuarioId: SEED_IDS.usuarios.jefa2,
+    enviadoPorUsuarioId: SEED_IDS.usuarios.contralorCucs,
   };
 
   await crearActividadConSubactividades(ctxCucs2026, {
@@ -2238,7 +2377,8 @@ async function main(): Promise<void> {
     poaEstado: EstadoPoa.AUTORIZADO,
     anioFiscal: anioActual,
     centroClave: 'CUCEA',
-    jefaUsuarioId: SEED_IDS.usuarios.jefa2,
+    jefaUsuarioId: SEED_IDS.usuarios.jefa1,
+    enviadoPorUsuarioId: SEED_IDS.usuarios.contralorCucea,
   };
 
   // CUCEA Act 001: EN_REVISION V2 (para dictaminar como JEFA_2 y 403 como JEFA_1) + CONCLUIDA limpia
@@ -2658,7 +2798,8 @@ async function main(): Promise<void> {
     poaEstado: EstadoPoa.AUTORIZADO,
     anioFiscal: anioAnterior,
     centroClave: 'CUCEA',
-    jefaUsuarioId: SEED_IDS.usuarios.jefa2,
+    jefaUsuarioId: SEED_IDS.usuarios.jefa1,
+    enviadoPorUsuarioId: SEED_IDS.usuarios.contralorCucea,
   };
 
   await crearActividadConSubactividades(ctxCucea2025, {
@@ -2752,6 +2893,7 @@ async function main(): Promise<void> {
     anioFiscal: anioActual,
     centroClave: 'CUCSH',
     jefaUsuarioId: SEED_IDS.usuarios.jefa2,
+    enviadoPorUsuarioId: SEED_IDS.usuarios.contralorCucsh,
   };
 
   await crearActividadConSubactividades(ctxCucsh2026, {
@@ -2911,10 +3053,13 @@ async function main(): Promise<void> {
   console.log('\n======================================================');
   console.log('🎉 ¡SIEMBRA MULTI-JEFA COMPLETADA CON ÉXITO!');
   console.log('======================================================');
-  console.log(`  - JEFA_1 (${SEED_IDS.usuarios.jefa1}): CUCEI, CUVALLES, CUCS`);
+  console.log(`  - CONTRALOR_GENERAL (${SEED_IDS.usuarios.contralorGeneral}): admin@contraloria.udg.mx`);
+  console.log(`  - JEFA_1 (${SEED_IDS.usuarios.jefa1}): CUCEI, CUVALLES, CUCEA (vacante c/1 auditor)`);
   console.log(
-    `  - JEFA_2 (${SEED_IDS.usuarios.jefa2}): CUCEA, CUCSH, CUTONALA`,
+    `  - JEFA_2 (${SEED_IDS.usuarios.jefa2}): CUCS, CUCSH, CUTONALA`,
   );
+  console.log(`  - Contralor ACTIVO sin centro: contralor.sincentro@udg.mx`);
+  console.log(`  - Contralor INACTIVO (histórico CUCEA): contralor.cucea@udg.mx`);
   console.log(
     `  - Caso (a) AUDITORIA V1 EN_REVISION: ${SEED_IDS.subactividades.casoAAuditoriaV1EnRevision}`,
   );

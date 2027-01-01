@@ -8,6 +8,6 @@ export class ActividadesDirectorioAsignacionJefa {
   @ApiProperty({ example: 'CUCEI' })
   centro_clave!: string;
 
-  @ApiProperty({ example: 'Mtro. Braulio Vicente' })
-  contralor!: string;
+  @ApiProperty({ type: String, nullable: true, example: 'Mtro. Braulio Vicente' })
+  contralor!: string | null;
 }

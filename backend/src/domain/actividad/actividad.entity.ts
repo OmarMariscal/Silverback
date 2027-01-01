@@ -29,10 +29,11 @@ export class ActividadEntity {
     private readonly bancoActividadId: string | null = null,
 
     private poaEstado?: EstadosPoa,
-    private idUsuarioDuenoPoa?: string,
-    private idUsuarioJefaAsignada?: string,
+    private centroId?: string,
+    private idUsuarioJefaCentro?: string,
     private contextoSeguridadCargado: boolean = false,
     private anioFiscal?: number,
+    private auditoresUsuariosIds: string[] = [],
   ) {}
 
   // FUNCIONES AUXILIARES (PRIVADAS)
@@ -169,12 +170,16 @@ export class ActividadEntity {
     return this.poaEstado;
   }
 
-  public getIdsUsuarioDuenoPoa(): string | undefined {
-    return this.idUsuarioDuenoPoa;
+  public getCentroId(): string | undefined {
+    return this.centroId;
   }
 
-  public getUsuarioJefaAsignada(): string | undefined {
-    return this.idUsuarioJefaAsignada;
+  public getIdUsuarioJefaCentro(): string | undefined {
+    return this.idUsuarioJefaCentro;
+  }
+
+  public getAuditoresUsuariosIds(): string[] {
+    return [...this.auditoresUsuariosIds];
   }
 
   public getContextoSeguridadCargado(): boolean {
@@ -358,13 +363,15 @@ export class ActividadEntity {
    */
   public inyectarContextoDeSeguridad(
     estadoPoa: EstadosPoa,
-    idContralor: string | null,
-    idJefa: string | null,
+    centroId: string,
+    idUsuarioJefaCentro: string | null,
     anioFiscal?: number,
+    auditoresUsuariosIds: string[] = [],
   ): void {
     this.poaEstado = estadoPoa;
-    this.idUsuarioDuenoPoa = idContralor ?? undefined;
-    this.idUsuarioJefaAsignada = idJefa ?? undefined;
+    this.centroId = centroId;
+    this.idUsuarioJefaCentro = idUsuarioJefaCentro ?? undefined;
+    this.auditoresUsuariosIds = [...auditoresUsuariosIds];
     this.contextoSeguridadCargado = true;
     if (anioFiscal !== undefined) {
       this.anioFiscal = anioFiscal;
@@ -390,25 +397,30 @@ export class ActividadEntity {
   public puedeSerModificadaPor(
     rolUsuario: Roles,
     idUsuarioActual: string,
+    centroIdSesion: string | null = null,
   ): boolean {
     if (!this.contextoSeguridadCargado) {
       throw new Error(
         'Se intentó evaluar autorización sin haber inyectado el contexto de seguridad primero.',
       );
     }
-    //1. La Jefa tiene el poder abosluto del contenido
+    // 1. La Jefa tiene jurisdicción sobre los centros asignados
     if (rolUsuario === Roles.JEFA) {
-      return this.idUsuarioJefaAsignada === idUsuarioActual;
+      return this.idUsuarioJefaCentro === idUsuarioActual;
     }
 
-    //2. El Contralor solo puede modificarla si él es el dueño del POA padre
+    // 2. El Contralor solo puede modificar si pertenece al centro del POA padre
     if (rolUsuario === Roles.CONTRALOR) {
-      return this.idUsuarioDuenoPoa === idUsuarioActual;
+      return centroIdSesion !== null && centroIdSesion === this.centroId;
     }
 
-    // 3. Un Auditor solo podría tocarla si está asginado a ella
+    // 3. El Auditor solo si pertenece al centro del POA y está asignado por usuario_id
     if (rolUsuario === Roles.AUDITOR) {
-      return this.auditoresIds.includes(idUsuarioActual);
+      return (
+        centroIdSesion !== null &&
+        centroIdSesion === this.centroId &&
+        this.auditoresUsuariosIds.includes(idUsuarioActual)
+      );
     }
 
     return false;

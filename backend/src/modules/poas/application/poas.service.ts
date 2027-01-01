@@ -3,7 +3,10 @@ import { UNIT_OF_WORK_TOKEN } from '@core/interfaces/unit-of-work.interface';
 import { ActividadEntity } from '@domain/actividad/actividad.entity';
 import type { IActividadRepository } from '@domain/actividad/actividad.repository.interface';
 import { ACTIVIDAD_REPOSITORY_TOKEN } from '@domain/actividad/actividad.repository.interface';
+import { CodigoDeViolacion } from '@domain/codigos/codigo-violado.enum';
 import { RecursoNoEncontradoException } from '@domain/excepciones/recurso-no-encontrado.exception';
+import { ReglaNegocioException } from '@domain/excepciones/regla-negocio.exception';
+import { Roles } from '@domain/roles/roles.enum';
 import type { IPoaRepository } from '@domain/poa/poa.repository.interface';
 import { POA_REPOSITORY_TOKEN } from '@domain/poa/poa.repository.interface';
 import { ActividadSnapshot } from '@domain/poa/value-objects/actividad-snapshot.value-object';
@@ -47,14 +50,14 @@ export class PoasService {
   ) {}
 
   async getPoaActual(query: GetPoaActualQuery): Promise<PoaActualDto> {
-    //Deconstrucción del Query
     const { usuarioActual } = query;
-    //Obtener del repositorio de querys la información de la base de datos
     const poaActual = await this.poaQueryRepository.obtenerMiPoaActual({
-      usuarioUuid: usuarioActual.usuario_id,
+      centroId: usuarioActual.centro_id,
+      contralorPerfilId:
+        usuarioActual.rol === Roles.CONTRALOR ? usuarioActual.perfil_id : null,
+      anioFiscal: new Date().getFullYear(),
     });
 
-    //Si no se encuentra
     if (!poaActual) {
       throw new RecursoNoEncontradoException(
         'POA',
@@ -62,7 +65,6 @@ export class PoasService {
         usuarioActual.usuario_id,
       );
     }
-    // Retorno del DTO vía el mapper
     return PoaResponseMapper.toPoaActualDto(poaActual);
   }
 
@@ -72,7 +74,12 @@ export class PoasService {
     const { usuarioActual, historicLimit } = query;
 
     const centros = await this.poaQueryRepository.obtenerSupervisionCentros({
-      jefaUsuarioId: usuarioActual.usuario_id,
+      ctx: {
+        usuarioId: usuarioActual.usuario_id,
+        rol: usuarioActual.rol,
+        centroId: usuarioActual.centro_id,
+        perfilId: usuarioActual.perfil_id,
+      },
       anioFiscal: new Date().getFullYear(),
       historicLimit,
     });
@@ -104,7 +111,40 @@ export class PoasService {
           );
 
         // Validar que la POA esté en un estado que se pueda editar y por un usuario que pueda.
-        poa.validarEdicion(usuario.actor, usuario.usuario_id);
+        poa.validarEdicion(usuario.actor, usuario.usuario_id, usuario.centro_id);
+
+        // Validar que los auditores asignados existan, estén ACTIVO y pertenezcan al centro del POA
+        const auditoresIdsUnicos = Array.from(
+          new Set(dto.equipo_auditor.auditores_ids),
+        );
+        if (auditoresIdsUnicos.length > 0) {
+          const auditores =
+            await this.poaQueryRepository.obtenerAuditoresParaValidacion(
+              auditoresIdsUnicos,
+            );
+          if (auditores.length !== auditoresIdsUnicos.length) {
+            throw new ReglaNegocioException(
+              'Uno o más auditores indicados no existen.',
+              CodigoDeViolacion.DATOS_INSUFICIENTES,
+            );
+          }
+          const inactivo = auditores.find((a) => a.usuario_estado !== 'ACTIVO');
+          if (inactivo) {
+            throw new ReglaNegocioException(
+              `El auditor '${inactivo.id}' no se encuentra en estado ACTIVO.`,
+              CodigoDeViolacion.DATOS_INSUFICIENTES,
+            );
+          }
+          const otroCentro = auditores.find(
+            (a) => a.centro_id !== poa.getCentroUniversitarioId(),
+          );
+          if (otroCentro) {
+            throw new ReglaNegocioException(
+              `El auditor '${otroCentro.id}' no pertenece al Centro Universitario de este POA.`,
+              CodigoDeViolacion.ACCESO_DENEGADO,
+            );
+          }
+        }
 
         // 2. Lógica de Dominio: Generar el Folio Secuencial
         const nuevoFolio = poa.generarFolioNuevaActividad();
@@ -180,7 +220,7 @@ export class PoasService {
 
         const totalRezagadasEsperadas =
           await this.actividadQueryRepository.contarRezagosHistoricos({
-            usuarioActualId: poa.getContralorId(),
+            centroId: poa.getCentroUniversitarioId(),
             anioFiscalActual: poa.getAnioFiscal(),
           });
 
@@ -189,6 +229,7 @@ export class PoasService {
           usuarioActual.actor,
           usuarioActual.usuario_id,
           totalRezagadasEsperadas,
+          usuarioActual.centro_id,
         );
 
         //5. Persistir los cambios
@@ -227,7 +268,11 @@ export class PoasService {
         const estadoAnterior = poa.getEstadosPoa();
 
         //2. Validaciones de Dominio
-        poa.cancelarEnvio(usuarioActual.actor, usuarioActual.usuario_id);
+        poa.cancelarEnvio(
+          usuarioActual.actor,
+          usuarioActual.usuario_id,
+          usuarioActual.centro_id,
+        );
 
         //3. Persistir cambios
         await this.poaRepository.guardar(poa, tx);

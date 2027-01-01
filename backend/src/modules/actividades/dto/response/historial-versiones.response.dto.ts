@@ -59,6 +59,8 @@ export class VersionDetalleResponseDto {
   @ApiProperty({ type: String, nullable: true }) fecha_dictamen: string | null;
   @ApiProperty({ type: () => DictaminadorResumenDto, nullable: true })
   dictaminado_por: DictaminadorResumenDto | null;
+  @ApiProperty({ type: () => DictaminadorResumenDto, nullable: true })
+  enviado_por: DictaminadorResumenDto | null;
   @ApiProperty({ type: [ObservacionVersionDto] }) observaciones: ObservacionVersionDto[];
 }
 

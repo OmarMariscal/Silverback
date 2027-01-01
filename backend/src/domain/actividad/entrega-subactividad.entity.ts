@@ -33,6 +33,7 @@ export class EntregaSubActividadEntity {
     private autorizadaConPendientes: boolean = false,
     private dictaminadoPorUsuarioId: string | null = null,
     private observaciones: ObservacionEntity[] = [],
+    private readonly enviadoPorUsuarioId: string | null = null,
   ) {}
 
   public getId(): string {
@@ -73,6 +74,10 @@ export class EntregaSubActividadEntity {
 
   public getDictaminadoPorUsuarioId(): string | null {
     return this.dictaminadoPorUsuarioId;
+  }
+
+  public getEnviadoPorUsuarioId(): string | null {
+    return this.enviadoPorUsuarioId;
   }
 
   public getObservaciones(): ObservacionEntity[] {

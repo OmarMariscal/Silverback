@@ -11,14 +11,20 @@ export class PrismaAuditoresQueryRepository implements IAuditoresQueryRepository
   constructor(private readonly prisma: PrismaService) {}
 
   public async obtenerAuditores(query: GetAuditoresQuery): Promise<AuditoresDataResult> {
-    // 1. Desestructuramos el query (Aunque no filtremos por él, cumplimos el contrato)
-    const { usuarioActualId } = query; 
+    const { centroId } = query;
 
-    // 2. Consulta abierta (Sin RLS) porque es un catálogo de selección
+    if (!centroId) {
+      return { data: [] };
+    }
+
     const auditores = await this.prisma.auditor.findMany({
+      where: {
+        centro_id: centroId,
+        usuario: { estado: 'ACTIVO' },
+      },
       include: {
-        usuario: true 
-      }
+        usuario: true,
+      },
     });
 
     // 3. Mapeo de la respuesta

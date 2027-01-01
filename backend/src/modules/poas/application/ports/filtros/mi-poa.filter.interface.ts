@@ -1,3 +1,5 @@
 export interface FiltrosMiPoa {
-  usuarioUuid: string;
+  centroId: string | null;
+  contralorPerfilId?: string | null;
+  anioFiscal?: number;
 }

@@ -5,6 +5,7 @@ export const AUDITORES_QUERY_REPOSITORY_TOKEN = Symbol('AUDITORES_QUERY_REPOSITO
 // Patrón Object Param (Requisito de tu equipo)
 export interface GetAuditoresQuery {
   usuarioActualId: string;
+  centroId?: string | null;
 }
 
 export interface IAuditoresQueryRepository {

@@ -1,28 +1,45 @@
 import { traducirEstadoPoaADominio } from '@core/utils/estados-poa.traslator';
 import { PrismaService } from '@database/prisma.service';
+import { ScopeSeguridadPrisma } from '@database/scope-seguridad.prisma';
 import { FiltrosMiPoa } from '@modules/poas/application/ports/filtros/mi-poa.filter.interface';
 import { IPoaQueryRepository } from '@modules/poas/application/ports/poa-query.repository.interface';
 import { PoaActualResult } from '@modules/poas/application/ports/results/poa-actual.result';
 import { Injectable } from '@nestjs/common';
 import { FiltrosSupervisionCentros } from '@modules/poas/application/ports/filtros/supervision-centros.filter';
 import { SupervisionCentroResult } from '@modules/poas/application/ports/results/supervision-centro.result';
-import { FiltrosPoaDeCentro } from '@modules/centros/application/ports/filtros/poa-de-centro.filter';
 import { EstadoPoa } from '@prisma/client';
 
 @Injectable()
 export class PoaQueryRepository implements IPoaQueryRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly scopeSeguridad: ScopeSeguridadPrisma,
+  ) {}
 
   async obtenerMiPoaActual(
     filtros: FiltrosMiPoa,
   ): Promise<PoaActualResult | null> {
-    // 1. CONSULTA MAESTRA ÚNICA
-    const poaData = await this.prisma.poa.findFirst({
+    if (!filtros.centroId) {
+      return null;
+    }
+
+    const anioFiscal = filtros.anioFiscal ?? new Date().getFullYear();
+
+    // 1. Upsert atómico sobre @@unique([centro_id, anio_fiscal]) para garantizar POA BORRADOR idempotente
+    const poaData = await this.prisma.poa.upsert({
       where: {
-        contralor: { usuario_id: filtros.usuarioUuid },
-        anio_fiscal: new Date().getFullYear(), //Obtener la POA del año actual
+        centro_id_anio_fiscal: {
+          centro_id: filtros.centroId,
+          anio_fiscal: anioFiscal,
+        },
       },
-      orderBy: { anio_fiscal: 'desc' },
+      create: {
+        centro_id: filtros.centroId,
+        anio_fiscal: anioFiscal,
+        estado: EstadoPoa.BORRADOR,
+        contralor_id: filtros.contralorPerfilId ?? null,
+      },
+      update: {},
       select: {
         id: true,
         estado: true,
@@ -50,14 +67,11 @@ export class PoaQueryRepository implements IPoaQueryRepository {
       },
     });
 
-    if (!poaData) return null;
-
     // 2. CÁLCULO DE FECHAS EN MEMORIA
     let fechaInicioGlobal: Date | null = null;
     let fechaTerminoGlobal: Date | null = null;
 
     if (poaData.actividades.length > 0) {
-      // Extraemos los timestamps válidos para buscar el menor y mayor
       const tiemposInicio = poaData.actividades
         .map((a) => a.fecha_inicio?.getTime())
         .filter((t): t is number => t !== undefined && t !== null);
@@ -101,21 +115,17 @@ export class PoaQueryRepository implements IPoaQueryRepository {
   async obtenerSupervisionCentros(
     filtros: FiltrosSupervisionCentros,
   ): Promise<SupervisionCentroResult[]> {
-    const { jefaUsuarioId, anioFiscal, historicLimit } = filtros;
+    const { ctx, anioFiscal, historicLimit } = filtros;
 
-    // 1. Centros bajo la jurisdicción de la Jefa, con sus contralores y
-    //    el año/estado de todas sus POAs (ligero: sin actividades).
+    // 1. Centros bajo la jurisdicción de la Jefa vía ScopeSeguridadPrisma
     const centros = await this.prisma.centroUniversitario.findMany({
-      where: {
-        contralores: { some: { jefa: { usuario_id: jefaUsuarioId } } },
-      },
+      where: this.scopeSeguridad.whereCentroPermitido(ctx),
       orderBy: { clave: 'asc' },
       select: {
         id: true,
         clave: true,
         nombre: true,
-        contralores: {
-          orderBy: { id: 'asc' },
+        contralor: {
           select: {
             id: true,
             usuario: { select: { nombre_completo: true } },
@@ -133,10 +143,7 @@ export class PoaQueryRepository implements IPoaQueryRepository {
       },
     });
 
-    // 2. POA vigente de cada centro (la del año fiscal pedido).
-    // [TAREA REZAGADA] Pantalla de JEFA:
-    // - Año actual | Estado Borrador: Es invisible (No se envía al frontend)
-    // - Año Actual | Devuelta: Muestra la última POA devuelta (no los cambios en tiempo real)
+    // 2. POA vigente de cada centro (la del año fiscal pedido, excluyendo BORRADOR).
     const poaVigentePorCentro = new Map<
       string,
       (typeof centros)[number]['poas'][number]
@@ -165,22 +172,16 @@ export class PoaQueryRepository implements IPoaQueryRepository {
       avancePorPoa.set(act.poa_id, lista);
     }
 
-    // 4. Ensamblado del resultado
+    // 4. Ensamblado del resultado con centro.contralor nullable
     return centros.map((centro) => {
       const poa = poaVigentePorCentro.get(centro.id);
-
-      // Sin marca "activo" en BD, el contralor actual es el dueño de la POA
-      // vigente o, si no hay POA, el único contralor que tenga el centro.
-      const contralor =
-        centro.contralores.find((c) => c.id === poa?.contralor_id) ??
-        (centro.contralores.length === 1 ? centro.contralores[0] : undefined);
 
       return {
         id: centro.id,
         clave: centro.clave,
         nombre: centro.nombre,
-        contralorActual: contralor
-          ? { nombreCompleto: contralor.usuario.nombre_completo }
+        contralorActual: centro.contralor
+          ? { nombreCompleto: centro.contralor.usuario.nombre_completo }
           : null,
         aniosHistoricos: [
           ...new Set(centro.poas.map((p) => p.anio_fiscal)),
@@ -195,5 +196,26 @@ export class PoaQueryRepository implements IPoaQueryRepository {
           : null,
       };
     });
+  }
+
+  async obtenerAuditoresParaValidacion(
+    auditoresIds: string[],
+  ): Promise<{ id: string; centro_id: string | null; usuario_estado: string }[]> {
+    if (auditoresIds.length === 0) return [];
+
+    const auditores = await this.prisma.auditor.findMany({
+      where: { id: { in: auditoresIds } },
+      select: {
+        id: true,
+        centro_id: true,
+        usuario: { select: { estado: true } },
+      },
+    });
+
+    return auditores.map((a) => ({
+      id: a.id,
+      centro_id: a.centro_id,
+      usuario_estado: a.usuario.estado,
+    }));
   }
 }

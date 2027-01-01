@@ -238,8 +238,8 @@ export class InformacionPlantelSupervisionDto {
   })
   centro_nombre!: string;
 
-  @ApiProperty({ type: String, example: 'Lic. Carlos Mendoza Ruiz' })
-  contralor_nombre!: string;
+  @ApiProperty({ type: String, nullable: true, example: 'Lic. Carlos Mendoza Ruiz' })
+  contralor_nombre!: string | null;
 
   @ApiProperty({ type: PeriodoEjecucionSupervisionDto })
   periodo_ejecucion!: PeriodoEjecucionSupervisionDto;
@@ -306,6 +306,13 @@ export class EntregaSupervisionActualDto {
     example: null,
   })
   dictaminado_por!: DictaminadorResumenDto | null;
+
+  @ApiProperty({
+    type: DictaminadorResumenDto,
+    nullable: true,
+    example: null,
+  })
+  enviado_por!: DictaminadorResumenDto | null;
 
   @ApiProperty({ type: [EvidenciaSupervisionDto] })
   evidencias!: EvidenciaSupervisionDto[];

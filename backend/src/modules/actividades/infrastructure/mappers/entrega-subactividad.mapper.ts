@@ -21,6 +21,11 @@ export class EntregaSubActividadMapper implements Mapper<
       raw.comentarios_entrega,
       raw.fecha_envio,
       raw.fecha_dictamen,
+      raw.comentario_dictamen,
+      raw.autorizada_con_pendientes,
+      raw.dictaminado_por_usuario_id,
+      [],
+      raw.enviado_por_usuario_id,
     );
   }
 
@@ -35,9 +40,10 @@ export class EntregaSubActividadMapper implements Mapper<
         entity.getEstadoDictamen(),
       ),
       comentarios_entrega: entity.getComentariosEntrega(),
-      comentario_dictamen: null,
-      autorizada_con_pendientes: false,
-      dictaminado_por_usuario_id: null,
+      comentario_dictamen: entity.getComentarioDictamen(),
+      autorizada_con_pendientes: entity.getAutorizadaConPendientes(),
+      dictaminado_por_usuario_id: entity.getDictaminadoPorUsuarioId(),
+      enviado_por_usuario_id: entity.getEnviadoPorUsuarioId(),
       fecha_envio: entity.getFechaEnvio(),
       fecha_dictamen: entity.getFechaDictamen(),
     };

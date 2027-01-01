@@ -19,7 +19,9 @@ export class CentrosResponseMapper {
             clave: result.centro.clave,
             nombre: result.centro.nombre,
           },
-          contralor: { nombre_completo: result.contralor.nombreCompleto },
+          contralor: result.contralor
+            ? { nombre_completo: result.contralor.nombreCompleto }
+            : null,
         },
         actividades: result.actividades.map((act) => ({
           id: act.id,

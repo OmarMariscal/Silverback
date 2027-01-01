@@ -27,14 +27,15 @@ export class DashboardController {
   @RequirePermissions(Permisos.VER_DASHBOARD_CONTRALOR)
   @Get('contralor/kpis')
   public async getKpisContralor(
-    // 3. Extraemos la sesión completa con el decorador personalizado
-    @UsuarioActual() usuarioActual: SesionUsuario 
+    @UsuarioActual() usuarioActual: SesionUsuario,
   ): Promise<DashboardDto> {
-    // 4. Empaquetamos la variable en el objeto Query
-    const query = { 
-      usuarioActualId: usuarioActual.usuario_id 
+    const query = {
+      usuarioActualId: usuarioActual.usuario_id,
+      centroId: usuarioActual.centro_id,
+      centroClave: usuarioActual.centro_clave,
+      centroNombre: usuarioActual.centro_nombre,
     };
-    
+
     return await this.dashboardService.getKpisContralor(query);
   }
 

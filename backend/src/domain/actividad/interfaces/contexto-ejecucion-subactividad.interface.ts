@@ -2,7 +2,7 @@ import { EstadosPoa } from '@domain/poa/estados-poa.enum';
 
 export interface ContextoEjecucionSubActividad {
   poaEstado: EstadosPoa;
-  idUsuarioContralor: string | null;
+  centroId: string;
   idUsuarioJefa: string | null;
   auditoresUsuariosIds: string[];
   centroClave: string;

@@ -7,6 +7,7 @@ import {
   traducirTipoSubActividadAPrisma,
 } from '@core/utils/estados-sub-actividades.traslator';
 import { PrismaService } from '@database/prisma.service';
+import { ScopeSeguridadPrisma } from '@database/scope-seguridad.prisma';
 import { SemaforoService } from '@domain/semaforo/semaforo-service';
 import { PaginacionParams } from '@modules/actividades/application/ports/filtros/paginacion-params.filtro.interface';
 import { FiltroActividades } from '@modules/actividades/application/ports/filtros/subactividad-get-actividades.filtro.interface';
@@ -40,19 +41,10 @@ import {
 
 @Injectable()
 export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRepository {
-  constructor(private readonly prisma: PrismaService) { }
-
-  private construirFiltroAcceso(
-    usuarioUuid: string,
-  ): Prisma.ActividadWhereInput {
-    return {
-      OR: [
-        { auditores: { some: { auditor: { usuario_id: usuarioUuid } } } },
-        { poa: { contralor: { usuario_id: usuarioUuid } } },
-        { poa: { contralor: { jefa: { usuario_id: usuarioUuid } } } },
-      ],
-    };
-  }
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly scopeSeguridad: ScopeSeguridadPrisma,
+  ) {}
 
   /**
    * Endpoint: GET /api/v1/actividades/proximas-vencer
@@ -83,7 +75,9 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
         estado_operativo: {
           notIn: [EstadoSubActividad.CONCLUIDA],
         },
-        actividad: this.construirFiltroAcceso(filtros.usuarioUuid),
+        actividad: filtros.ctx
+          ? this.scopeSeguridad.whereActividadPermitida(filtros.ctx)
+          : { id: { in: [] } },
       },
       orderBy: {
         fecha_termino: 'asc',
@@ -133,7 +127,9 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
       },
 
       //row-level Security (RLS) Emulado
-      actividad: this.construirFiltroAcceso(filtros.usuarioUuid),
+      actividad: filtros.ctx
+          ? this.scopeSeguridad.whereActividadPermitida(filtros.ctx)
+          : { id: { in: [] } },
     };
 
     // 2. MAPEO SEGURO DE ORDENAMIENTO
@@ -267,7 +263,9 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
 
     // Creamos el arreglo fuertemente tipado de antemano
     const andConditions: Prisma.SubActividadWhereInput[] = [
-      { actividad: this.construirFiltroAcceso(filtros.usuarioUuid) },
+      filtros.ctx
+        ? { actividad: this.scopeSeguridad.whereActividadPermitida(filtros.ctx) }
+        : { actividad: { id: { in: [] } } },
       // 👇 EL NUEVO ESCUDO: Solo trae las del POA del año en curso
       { actividad: { poa: { anio_fiscal: anioVigente } } },
     ];
@@ -427,9 +425,13 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
           porcentaje_global: true,
           poa: {
             select: {
-              centro: { select: { clave: true } },
-              contralor: {
-                select: { usuario: { select: { nombre_completo: true } } },
+              centro: {
+                select: {
+                  clave: true,
+                  contralor: {
+                    select: { usuario: { select: { nombre_completo: true } } },
+                  },
+                },
               },
             },
           },
@@ -480,7 +482,8 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
 
         centro_clave: raw.actividad?.poa?.centro?.clave ?? null,
         contralor:
-          raw.actividad?.poa?.contralor?.usuario?.nombre_completo ?? null,
+          raw.actividad?.poa?.centro?.contralor?.usuario?.nombre_completo ??
+          null,
         participacion_porcentaje: raw.actividad?.porcentaje_global ?? null,
 
         auditor_apoyo: auditorDeApoyo,
@@ -527,7 +530,9 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
 
         AND: [
           {
-            actividad: this.construirFiltroAcceso(filtro.usuarioUuid),
+            actividad: filtro.ctx
+              ? this.scopeSeguridad.whereActividadPermitida(filtro.ctx)
+              : { id: { in: [] } },
           },
         ],
       },
@@ -591,7 +596,9 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
     const actividadPadre = await this.prisma.actividad.findFirst({
       where: {
         id: filtro.actividadId,
-        ...this.construirFiltroAcceso(filtro.usuarioUuid),
+        ...(filtro.ctx
+          ? this.scopeSeguridad.whereActividadPermitida(filtro.ctx)
+          : { id: { in: [] } }),
       },
       select: selectArgs,
     });
@@ -847,6 +854,12 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
             nombre_completo: true,
           },
         },
+        enviado_por: {
+          select: {
+            id: true,
+            nombre_completo: true,
+          },
+        },
         sub_actividad: {
           select: {
             numero_orden: true,
@@ -905,6 +918,7 @@ export class PrismaSubActividadQueryRepository implements ISubactividadesQueryRe
       fecha_envio: entrega.fecha_envio,
       fecha_dictamen: entrega.fecha_dictamen,
       dictaminado_por: entrega.dictaminado_por,
+      enviado_por: entrega.enviado_por,
       evidencias: entrega.evidencias,
       observaciones: entrega.observaciones,
     };

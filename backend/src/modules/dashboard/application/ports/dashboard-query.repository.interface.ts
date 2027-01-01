@@ -7,6 +7,9 @@ export const DASHBOARD_QUERY_REPOSITORY_TOKEN = Symbol('DASHBOARD_QUERY_REPOSITO
 // Patrón Object Param (Queries)
 export interface GetKpisDashboardQuery {
   usuarioActualId: string;
+  centroId?: string | null;
+  centroClave?: string | null;
+  centroNombre?: string | null;
 }
 
 export interface IDashboardQueryRepository {

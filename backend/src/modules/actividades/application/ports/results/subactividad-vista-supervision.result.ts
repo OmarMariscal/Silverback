@@ -36,6 +36,7 @@ export interface EntregaSupervisionActualRaw {
   comentario_dictamen: string | null;
   autorizada_con_pendientes: boolean;
   dictaminado_por: DictaminadorResumenRaw | null;
+  enviado_por: DictaminadorResumenRaw | null;
   evidencias: EvidenciaSupervisionRaw[];
 }
 
@@ -62,7 +63,7 @@ export interface VistaSupervisionRaw {
   centroId: string;
   centroClave: string;
   centroNombre: string;
-  contralorNombre: string;
+  contralorNombre: string | null;
   fechaInicio: Date;
   fechaTermino: Date;
   duracionEstimadaSemanas: number;

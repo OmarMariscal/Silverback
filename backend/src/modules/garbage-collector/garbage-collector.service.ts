@@ -2,7 +2,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '@database/prisma.service';
-import { EstadoArchivoEvidencia } from '@prisma/client';
+import { EstadoArchivoEvidencia, EstadoInvitacion } from '@prisma/client';
 import type { IStoragePort } from '@core/interfaces/storage/storage-port.interface';
 import { STORAGE_PORT_TOKEN } from '@core/interfaces/storage/storage-port.interface';
 
@@ -70,6 +70,55 @@ export class GarbageCollectorService {
     this.logger.log(
       `Garbage Collector finalizado: ${resultado.count} registros eliminados exitosamente de la base de datos.`,
     );
+  }
+
+  /**
+   * Purga sesiones expiradas/revocadas con más de 30 días, tokens de recuperación
+   * expirados y marca como EXPIRADA las invitaciones pendientes vencidas.
+   */
+  @Cron('30 2 * * *')
+  async limpiarTokensYSesionesExpiradas(): Promise<{
+    sesionesEliminadas: number;
+    tokensEliminados: number;
+    invitacionesExpiradas: number;
+  }> {
+    const ahora = new Date();
+    const hace30Dias = new Date(ahora.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+    const [sesiones, tokens, invitaciones] = await Promise.all([
+      this.prisma.sesionUsuario.deleteMany({
+        where: {
+          OR: [
+            { expira_en: { lt: hace30Dias } },
+            { revocado_en: { lt: hace30Dias } },
+          ],
+        },
+      }),
+      this.prisma.tokenRecuperacion.deleteMany({
+        where: {
+          expira_en: { lt: ahora },
+        },
+      }),
+      this.prisma.invitacionUsuario.updateMany({
+        where: {
+          estado: EstadoInvitacion.PENDIENTE,
+          expira_en: { lt: ahora },
+        },
+        data: {
+          estado: EstadoInvitacion.EXPIRADA,
+        },
+      }),
+    ]);
+
+    this.logger.log(
+      `Limpieza de gobernanza finalizada: ${sesiones.count} sesiones eliminadas, ${tokens.count} tokens eliminados, ${invitaciones.count} invitaciones marcadas como EXPIRADA.`,
+    );
+
+    return {
+      sesionesEliminadas: sesiones.count,
+      tokensEliminados: tokens.count,
+      invitacionesExpiradas: invitaciones.count,
+    };
   }
 }
 
