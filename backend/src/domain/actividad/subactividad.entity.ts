@@ -49,7 +49,7 @@ export class SubactividadEntity {
 
   // Contexto de seguridad y ejecución (hidratado cuando opera como Agregado Raíz)
   private poaEstado?: EstadosPoa;
-  private idUsuarioDuenoPoa?: string;
+  private centroId?: string;
   private idUsuarioJefaAsignada?: string;
   private auditoresUsuariosIds: string[] = [];
   private centroClave?: string;
@@ -115,6 +115,7 @@ export class SubactividadEntity {
   private validarTenenciaEjecucion(
     actorActual: Actor,
     idUsuarioActual: string,
+    centroIdSesion: string | null = null,
   ): void {
     if (!this.contextoEjecucionCargado) {
       throw new Error(
@@ -130,7 +131,7 @@ export class SubactividadEntity {
     }
 
     if (actorActual.rol === Roles.CONTRALOR) {
-      if (this.idUsuarioDuenoPoa !== idUsuarioActual) {
+      if (centroIdSesion === null || centroIdSesion !== this.centroId) {
         throw new ReglaNegocioException(
           'Acceso denegado: La sub-actividad pertenece a otro Centro Universitario.',
           CodigoDeViolacion.ACCESO_DENEGADO,
@@ -139,9 +140,13 @@ export class SubactividadEntity {
       return;
     }
 
-    // Soporte para delegación futura de permisos a Auditores asignados a la actividad padre
+    // Soporte para delegación a Auditores asignados a la actividad padre dentro del centro vigente
     if (actorActual.rol === Roles.AUDITOR) {
-      if (!this.auditoresUsuariosIds.includes(idUsuarioActual)) {
+      if (
+        centroIdSesion === null ||
+        centroIdSesion !== this.centroId ||
+        !this.auditoresUsuariosIds.includes(idUsuarioActual)
+      ) {
         throw new ReglaNegocioException(
           'Acceso denegado: El auditor no está asignado a la actividad de esta sub-actividad.',
           CodigoDeViolacion.ACCESO_DENEGADO,
@@ -227,7 +232,7 @@ export class SubactividadEntity {
     contexto: ContextoEjecucionSubActividad,
   ): void {
     this.poaEstado = contexto.poaEstado;
-    this.idUsuarioDuenoPoa = contexto.idUsuarioContralor ?? undefined;
+    this.centroId = contexto.centroId;
     this.idUsuarioJefaAsignada = contexto.idUsuarioJefa ?? undefined;
     this.auditoresUsuariosIds = [...contexto.auditoresUsuariosIds];
     this.centroClave = contexto.centroClave;
@@ -254,13 +259,14 @@ export class SubactividadEntity {
     actorActual: Actor,
     idUsuarioActual: string,
     params: RegistrarIntencionEvidenciaParams,
+    centroIdSesion: string | null = null,
   ): EvidenciaEntity {
     validarPermisoDeDominio(
       actorActual,
       Permisos.GESTIONAR_TRABAJO_SUBACTIVIDADES,
       'solicitar pre-firma de carga de evidencia',
     );
-    this.validarTenenciaEjecucion(actorActual, idUsuarioActual);
+    this.validarTenenciaEjecucion(actorActual, idUsuarioActual, centroIdSesion);
     this.validarEstadoInicial([
       EstadosActividades.EN_PROGRESO,
       EstadosActividades.DEVUELTA,
@@ -305,13 +311,14 @@ export class SubactividadEntity {
     idUsuarioActual: string,
     evidencia: EvidenciaEntity,
     pesoFisicoBytes?: number,
+    centroIdSesion: string | null = null,
   ): void {
     validarPermisoDeDominio(
       actorActual,
       Permisos.GESTIONAR_TRABAJO_SUBACTIVIDADES,
       'confirmar subida de archivo de evidencia',
     );
-    this.validarTenenciaEjecucion(actorActual, idUsuarioActual);
+    this.validarTenenciaEjecucion(actorActual, idUsuarioActual, centroIdSesion);
     this.validarEstadoInicial([
       EstadosActividades.EN_PROGRESO,
       EstadosActividades.DEVUELTA,
@@ -334,13 +341,14 @@ export class SubactividadEntity {
     actorActual: Actor,
     idUsuarioActual: string,
     evidencia: EvidenciaEntity,
+    centroIdSesion: string | null = null,
   ): void {
     validarPermisoDeDominio(
       actorActual,
       Permisos.GESTIONAR_TRABAJO_SUBACTIVIDADES,
       'eliminar archivo del buzón de evidencias',
     );
-    this.validarTenenciaEjecucion(actorActual, idUsuarioActual);
+    this.validarTenenciaEjecucion(actorActual, idUsuarioActual, centroIdSesion);
     this.validarEstadoInicial([
       EstadosActividades.EN_PROGRESO,
       EstadosActividades.DEVUELTA,
@@ -364,13 +372,14 @@ export class SubactividadEntity {
     actorActual: Actor,
     idUsuarioActual: string,
     params: ConsolidarEntregaParams,
+    centroIdSesion: string | null = null,
   ): ConsolidarEntregaResult {
     validarPermisoDeDominio(
       actorActual,
       Permisos.GESTIONAR_TRABAJO_SUBACTIVIDADES,
       'enviar sub-actividad a revisión de Jefatura',
     );
-    this.validarTenenciaEjecucion(actorActual, idUsuarioActual);
+    this.validarTenenciaEjecucion(actorActual, idUsuarioActual, centroIdSesion);
     this.validarEstadoInicial([
       EstadosActividades.EN_PROGRESO,
       EstadosActividades.DEVUELTA,
@@ -430,6 +439,11 @@ export class SubactividadEntity {
       params.comentariosEntrega?.trim() || null,
       fechaRealEnvio,
       null,
+      null,
+      false,
+      null,
+      [],
+      idUsuarioActual,
     );
 
     this.ultimaVersionEntrega = nuevaVersion;
@@ -449,8 +463,9 @@ export class SubactividadEntity {
   public validarAccesoLecturaEvidencia(
     actorActual: Actor,
     idUsuarioActual: string,
+    centroIdSesion: string | null = null,
   ): void {
-    this.validarTenenciaEjecucion(actorActual, idUsuarioActual);
+    this.validarTenenciaEjecucion(actorActual, idUsuarioActual, centroIdSesion);
   }
 
   // MÉTODOS DE MÁQUINA DE ESTADOS EXISTENTES

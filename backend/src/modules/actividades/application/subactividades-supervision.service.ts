@@ -55,6 +55,7 @@ export class SubactividadesSupervisionService {
     subActividad.validarAccesoLecturaEvidencia(
       usuarioActual.actor,
       usuarioActual.usuario_id,
+      usuarioActual.centro_id,
     );
 
     const vistaRaw =

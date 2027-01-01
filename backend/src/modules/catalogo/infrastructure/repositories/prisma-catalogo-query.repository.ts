@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../../../../prisma/prisma.service'; 
+import { PrismaService } from '../../../../prisma/prisma.service';
+import { ScopeSeguridadPrisma } from '../../../../prisma/scope-seguridad.prisma';
 import { TipoSubActividad } from '@domain/actividad/tipos-de-actividades.enum'; 
 import type { 
   ICatalogoQueryRepository, 
@@ -14,7 +15,10 @@ import { CentroDataResult } from '../../application/ports/results/catalogo-centr
 
 @Injectable()
 export class PrismaCatalogoQueryRepository implements ICatalogoQueryRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly scopeSeguridad: ScopeSeguridadPrisma,
+  ) {}
 
   public async obtenerBancoActividades(query: GetBancoActividadesQuery): Promise<BancoActividadesDataResult> {
     const { busqueda } = query; 
@@ -74,7 +78,11 @@ export class PrismaCatalogoQueryRepository implements ICatalogoQueryRepository {
   }
 
   public async obtenerCentros(query: GetCentrosQuery): Promise<CentroDataResult> {
-    const centros = await this.prisma.centroUniversitario.findMany();
+    const centros = await this.prisma.centroUniversitario.findMany({
+      where: query.ctx
+        ? this.scopeSeguridad.whereCentroPermitido(query.ctx)
+        : undefined,
+    });
 
     return {
       data: centros.map((centro) => ({

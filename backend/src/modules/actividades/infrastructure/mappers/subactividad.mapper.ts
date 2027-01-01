@@ -48,8 +48,8 @@ export class SubActividadMapper implements Mapper<
 
       subActividad.inyectarContextoEjecucion({
         poaEstado: traducirEstadoPoaADominio(poa.estado),
-        idUsuarioContralor: poa.contralor?.usuario_id ?? null,
-        idUsuarioJefa: poa.contralor?.jefa?.usuario_id ?? null,
+        centroId: poa.centro_id,
+        idUsuarioJefa: poa.centro?.jefa?.usuario_id ?? null,
         auditoresUsuariosIds,
         centroClave: poa.centro?.clave ?? 'GENERAL',
         anioFiscal: poa.anio_fiscal,

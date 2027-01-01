@@ -2,11 +2,21 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { PoaQueryRepository } from './prisma-poa-query.repository';
 import { PrismaService } from '@database/prisma.service';
+import { ScopeSeguridadPrisma } from '@database/scope-seguridad.prisma';
+import { Roles } from '@domain/roles/roles.enum';
 import { EstadoPoa } from '@prisma/client';
 
 describe('PoaQueryRepository - obtenerSupervisionCentros', () => {
   let repository: PoaQueryRepository;
   let mockPrisma: any;
+  let mockScope: any;
+
+  const ctxJefa = {
+    usuarioId: 'jefa-uuid-1',
+    rol: Roles.JEFA,
+    centroId: null,
+    perfilId: 'jefa-perfil-1',
+  };
 
   beforeEach(async () => {
     mockPrisma = {
@@ -17,11 +27,17 @@ describe('PoaQueryRepository - obtenerSupervisionCentros', () => {
         findMany: jest.fn(),
       },
     };
+    mockScope = {
+      whereCentroPermitido: jest.fn().mockReturnValue({
+        jefa: { usuario_id: 'jefa-uuid-1' },
+      }),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PoaQueryRepository,
         { provide: PrismaService, useValue: mockPrisma },
+        { provide: ScopeSeguridadPrisma, useValue: mockScope },
       ],
     }).compile();
 
@@ -35,7 +51,7 @@ describe('PoaQueryRepository - obtenerSupervisionCentros', () => {
         id: 'centro-1',
         clave: 'CUCEI',
         nombre: 'Centro Universitario de Ciencias Exactas e Ingenierías',
-        contralores: [{ id: 'ctrl-1', usuario: { nombre_completo: 'Juan Contralor' } }],
+        contralor: { id: 'ctrl-1', usuario: { nombre_completo: 'Juan Contralor' } },
         poas: [
           {
             id: 'poa-borrador-2026',
@@ -49,11 +65,12 @@ describe('PoaQueryRepository - obtenerSupervisionCentros', () => {
     mockPrisma.actividad.findMany.mockResolvedValue([]);
 
     const resultado = await repository.obtenerSupervisionCentros({
-      jefaUsuarioId: 'jefa-uuid-1',
+      ctx: ctxJefa,
       anioFiscal: anioActual,
       historicLimit: 5,
     });
 
+    expect(mockScope.whereCentroPermitido).toHaveBeenCalledWith(ctxJefa);
     expect(resultado[0].poaAnioActual).toBeNull();
   });
 
@@ -64,7 +81,7 @@ describe('PoaQueryRepository - obtenerSupervisionCentros', () => {
         id: 'centro-1',
         clave: 'CUCEI',
         nombre: 'Centro Universitario de Ciencias Exactas e Ingenierías',
-        contralores: [{ id: 'ctrl-1', usuario: { nombre_completo: 'Juan Contralor' } }],
+        contralor: { id: 'ctrl-1', usuario: { nombre_completo: 'Juan Contralor' } },
         poas: [
           {
             id: 'poa-devuelta-2026',
@@ -80,7 +97,7 @@ describe('PoaQueryRepository - obtenerSupervisionCentros', () => {
     ]);
 
     const resultado = await repository.obtenerSupervisionCentros({
-      jefaUsuarioId: 'jefa-uuid-1',
+      ctx: ctxJefa,
       anioFiscal: anioActual,
       historicLimit: 5,
     });

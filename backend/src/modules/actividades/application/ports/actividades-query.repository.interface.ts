@@ -39,4 +39,8 @@ export interface IActividadesQueryRepository {
   contarRezagosHistoricos(
     query: ActividadContarRezagoHistoricoQuery,
   ): Promise<number>;
+
+  obtenerAuditoresParaValidacion(
+    auditoresIds: string[],
+  ): Promise<{ id: string; centro_id: string | null; usuario_estado: string }[]>;
 }

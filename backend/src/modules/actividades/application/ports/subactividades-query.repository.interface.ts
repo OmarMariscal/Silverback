@@ -191,6 +191,10 @@ export interface VersionDetalleRaw {
     id: string;
     nombre_completo: string;
   } | null;
+  enviado_por: {
+    id: string;
+    nombre_completo: string;
+  } | null;
   evidencias: {
     id: string;
     nombre_original: string;

@@ -1,4 +1,5 @@
 import { PrismaService } from '@database/prisma.service';
+import { ScopeSeguridadPrisma } from '@database/scope-seguridad.prisma';
 import { IActividadesQueryRepository } from '@modules/actividades/application/ports/actividades-query.repository.interface';
 import { FiltroActividadFichaTecnica } from '@modules/actividades/application/ports/filtros/actividad-ficha-tecnica.filtro';
 import { FiltroActividadResumen } from '@modules/actividades/application/ports/filtros/actividad-resumen.filtro';
@@ -6,23 +7,14 @@ import { ActividadContarRezagoHistoricoQuery } from '@modules/actividades/applic
 import { ActividadFichaTecnicaResult } from '@modules/actividades/application/ports/results/actividad-ficha-tecnica.result';
 import { ActividadResumenResult } from '@modules/actividades/application/ports/results/actividad-resumen.result';
 import { Injectable } from '@nestjs/common';
-import { EstadoPoa, EstadoSubActividad, Prisma } from '@prisma/client';
+import { EstadoPoa, EstadoSubActividad } from '@prisma/client';
 
 @Injectable()
 export class PrismaActividadQueryRepository implements IActividadesQueryRepository {
-  constructor(private readonly prisma: PrismaService) {}
-
-  private construirFiltroAcceso(
-    usuarioUuid: string,
-  ): Prisma.ActividadWhereInput {
-    return {
-      OR: [
-        { auditores: { some: { auditor: { usuario_id: usuarioUuid } } } },
-        { poa: { contralor: { usuario_id: usuarioUuid } } },
-        { poa: { contralor: { jefa: { usuario_id: usuarioUuid } } } },
-      ],
-    };
-  }
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly scopeSeguridad: ScopeSeguridadPrisma,
+  ) {}
 
   /**
    * Endpoint: GET /api/v1/actividades/{actividadId}/resumen
@@ -34,7 +26,9 @@ export class PrismaActividadQueryRepository implements IActividadesQueryReposito
       where: {
         AND: [
           { id: filtro.actividadId },
-          this.construirFiltroAcceso(filtro.usuarioUuid),
+          filtro.ctx
+            ? this.scopeSeguridad.whereActividadPermitida(filtro.ctx)
+            : { id: { in: [] } },
         ],
       },
       select: {
@@ -71,7 +65,9 @@ export class PrismaActividadQueryRepository implements IActividadesQueryReposito
       where: {
         AND: [
           { id: filtro.actividadId },
-          this.construirFiltroAcceso(filtro.usuarioUuid),
+          filtro.ctx
+            ? this.scopeSeguridad.whereActividadPermitida(filtro.ctx)
+            : { id: { in: [] } },
         ],
       },
       select: {
@@ -116,12 +112,12 @@ export class PrismaActividadQueryRepository implements IActividadesQueryReposito
   async contarRezagosHistoricos(
     query: ActividadContarRezagoHistoricoQuery,
   ): Promise<number> {
-    const { usuarioActualId, anioFiscalActual } = query;
+    const { centroId, anioFiscalActual } = query;
 
     const totalRezagos = await this.prisma.actividad.count({
       where: {
         poa: {
-          contralor_id: usuarioActualId,
+          centro_id: centroId,
           anio_fiscal: { lt: anioFiscalActual },
           estado: EstadoPoa.AUTORIZADO,
         },
@@ -133,5 +129,26 @@ export class PrismaActividadQueryRepository implements IActividadesQueryReposito
       },
     });
     return totalRezagos;
+  }
+
+  async obtenerAuditoresParaValidacion(
+    auditoresIds: string[],
+  ): Promise<{ id: string; centro_id: string | null; usuario_estado: string }[]> {
+    if (auditoresIds.length === 0) return [];
+
+    const auditores = await this.prisma.auditor.findMany({
+      where: { id: { in: auditoresIds } },
+      select: {
+        id: true,
+        centro_id: true,
+        usuario: { select: { estado: true } },
+      },
+    });
+
+    return auditores.map((a) => ({
+      id: a.id,
+      centro_id: a.centro_id,
+      usuario_estado: a.usuario.estado,
+    }));
   }
 }

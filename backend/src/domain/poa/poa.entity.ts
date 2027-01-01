@@ -12,7 +12,7 @@ export class PoaEntity {
   constructor(
     private readonly id: string,
     private readonly anioFiscal: number,
-    private readonly contralorId: string,
+    private readonly contralorId: string | null,
     private readonly centroUniversitarioId: string,
 
     private estado: EstadosPoa,
@@ -23,8 +23,7 @@ export class PoaEntity {
     private fechaDevolucion: Date | null = null,
     private ultimaSecuenciaActividad: number = 0,
 
-    private idUsuarioDuenoPoa?: string,
-    private idUsuarioJefaAsignada?: string,
+    private idUsuarioJefaCentro?: string,
     private contextoSeguridadCargado: boolean = false,
   ) {}
 
@@ -38,7 +37,11 @@ export class PoaEntity {
     }
   }
 
-  private validarTenencia(actorActual: Actor, idUsuarioActual: string): void {
+  private validarTenencia(
+    actorActual: Actor,
+    idUsuarioActual: string,
+    centroIdSesion: string | null = null,
+  ): void {
     if (!this.contextoSeguridadCargado) {
       throw new Error(
         'Se intentó evaluar autorización sin haber inyectado el contexto de seguridad primero en la entidad POA.',
@@ -47,20 +50,21 @@ export class PoaEntity {
 
     if (
       actorActual.rol === Roles.JEFA &&
-      this.idUsuarioJefaAsignada !== idUsuarioActual
+      this.idUsuarioJefaCentro !== idUsuarioActual
     ) {
       throw new ReglaNegocioException(
-        `La Jefatura no tiene jurisdicción sobre el Contralor dueño de este POA.`,
+        `La Jefatura no tiene jurisdicción sobre el Centro Universitario de este POA.`,
         CodigoDeViolacion.ROL_INVALIDO,
       );
     }
 
     if (
       actorActual.rol === Roles.CONTRALOR &&
-      this.idUsuarioDuenoPoa !== idUsuarioActual
+      (centroIdSesion === null ||
+        centroIdSesion !== this.centroUniversitarioId)
     ) {
       throw new ReglaNegocioException(
-        `El Contralor no es propietario de este POA.`,
+        `El Contralor no pertenece al Centro Universitario propietario de este POA.`,
         CodigoDeViolacion.ROL_INVALIDO,
       );
     }
@@ -71,7 +75,7 @@ export class PoaEntity {
     return this.id;
   }
 
-  public getContralorId(): string {
+  public getContralorId(): string | null {
     return this.contralorId;
   }
 
@@ -120,7 +124,15 @@ export class PoaEntity {
    * Permiso Necesario: Permisos.GESTIONAR_TRABAJO_POA
    */
 
-  public validarEdicion(actorActual: Actor, idUsuarioActual: string): void {
+  public getIdUsuarioJefaCentro(): string | undefined {
+    return this.idUsuarioJefaCentro;
+  }
+
+  public validarEdicion(
+    actorActual: Actor,
+    idUsuarioActual: string,
+    centroIdSesion: string | null = null,
+  ): void {
     this.validarEstadoInicial([EstadosPoa.BORRADOR, EstadosPoa.DEVUELTA]);
 
     validarPermisoDeDominio(
@@ -129,13 +141,14 @@ export class PoaEntity {
       'Agregar o modificar actividades en la POA',
     );
 
-    this.validarTenencia(actorActual, idUsuarioActual);
+    this.validarTenencia(actorActual, idUsuarioActual, centroIdSesion);
   }
 
   public enviarARevision(
     actorActual: Actor,
     idUsuarioActual: string,
     totalRezagadasEsperadas: number,
+    centroIdSesion: string | null = null,
   ): void {
     //Fallo rápido de Estados
     //Una POA solo puede pasar a EN_REVISIÓN si viene del estado BORRADOR
@@ -147,7 +160,7 @@ export class PoaEntity {
       `Pasar de estado ${this.estado} a ${EstadosPoa.EN_REVISION}`,
     );
 
-    this.validarTenencia(actorActual, idUsuarioActual);
+    this.validarTenencia(actorActual, idUsuarioActual, centroIdSesion);
     // Validaciones y recopialción de logs
     const erroresPoa: ReglaNegocioException[] = [];
 
@@ -207,7 +220,11 @@ export class PoaEntity {
   /**
    * Permiso Necesario: Permisos.GESTIONAR_TRABAJO_POA
    */
-  public cancelarEnvio(actorActual: Actor, idUsuarioActual: string): void {
+  public cancelarEnvio(
+    actorActual: Actor,
+    idUsuarioActual: string,
+    centroIdSesion: string | null = null,
+  ): void {
     //Solo una POA en estado EN_REVISION puede cancelar su envio
     this.validarEstadoInicial([EstadosPoa.EN_REVISION]);
 
@@ -219,7 +236,7 @@ export class PoaEntity {
     );
 
     //3. Validación de Tenencia (Owner Check)
-    this.validarTenencia(actorActual, idUsuarioActual);
+    this.validarTenencia(actorActual, idUsuarioActual, centroIdSesion);
 
     //Autorizar el cambio de estado
     this.estado = EstadosPoa.BORRADOR;
@@ -307,11 +324,9 @@ export class PoaEntity {
   }
 
   public inyectarContextoDeSeguridad(
-    idUsuarioContralor: string | null,
-    idJefa: string | null,
+    idUsuarioJefaCentro: string | null,
   ): void {
-    this.idUsuarioDuenoPoa = idUsuarioContralor ?? undefined;
-    this.idUsuarioJefaAsignada = idJefa ?? undefined;
+    this.idUsuarioJefaCentro = idUsuarioJefaCentro ?? undefined;
     this.contextoSeguridadCargado = true;
   }
 }

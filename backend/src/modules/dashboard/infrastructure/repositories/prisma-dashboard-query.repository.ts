@@ -56,20 +56,23 @@ export class PrismaDashboardQueryRepository implements IDashboardQueryRepository
    * Filtra las actividades para que solo vea las de su POA en el año actual.
    */
   public async obtenerKpisContralor(query: GetKpisDashboardQuery) {
-    const { usuarioActualId } = query;
+    const { centroId } = query;
+    if (!centroId) {
+      return { payloads: [] };
+    }
     const anioActual = new Date().getFullYear();
 
-    // 1. Ejecutamos la consulta con el filtro específico del contralor
+    // 1. Filtra por el centro universitario vigente de la sesión
     const subactividadesRaw = await this.prisma.subActividad.findMany({
       where: {
         actividad: {
           poa: {
-            contralor: {usuario_id: usuarioActualId},
-            anio_fiscal: anioActual,       
-          }
-        }
+            centro_id: centroId,
+            anio_fiscal: anioActual,
+          },
+        },
       },
-      select: this.selectKpiPayload // Usamos nuestro molde optimizado
+      select: this.selectKpiPayload,
     });
 
     // 2. Mapeamos la respuesta cruda de Prisma a la interfaz de tu compañero
@@ -103,7 +106,7 @@ export class PrismaDashboardQueryRepository implements IDashboardQueryRepository
       where: {
         actividad: {
           poa: {
-            contralor: { jefa: { usuario_id: usuarioActualId } },
+            centro: { jefa: { usuario_id: usuarioActualId } },
             anio_fiscal: anioActual,
           },
         },
@@ -140,7 +143,7 @@ export class PrismaDashboardQueryRepository implements IDashboardQueryRepository
         },
         actividad: {
           poa: {
-            contralor: { jefa: { usuario_id: usuarioActualId } },
+            centro: { jefa: { usuario_id: usuarioActualId } },
           },
         },
       },

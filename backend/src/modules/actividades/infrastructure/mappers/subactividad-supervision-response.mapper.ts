@@ -179,6 +179,7 @@ export class SubactividadSupervisionResponseMapper {
           autorizada_con_pendientes:
             raw.entregaActual.autorizada_con_pendientes,
           dictaminado_por: raw.entregaActual.dictaminado_por,
+          enviado_por: raw.entregaActual.enviado_por,
           evidencias: raw.entregaActual.evidencias.map((ev) => ({
             id: ev.id,
             nombre_original: ev.nombre_original,

@@ -198,7 +198,7 @@ export class SubActividadResponseMapper {
       return {
         tipo_vista: Roles.JEFA,
         centro_clave: raw.centro_clave ?? 'Sin Asignar',
-        contralor: raw.contralor ?? 'Sin Asignar',
+        contralor: raw.contralor ?? null,
       };
     }
 

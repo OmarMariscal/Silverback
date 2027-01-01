@@ -44,13 +44,13 @@ export class PrismaSubactividadSupervisionQueryRepository implements ISubactivid
                     id: true,
                     clave: true,
                     nombre: true,
-                  },
-                },
-                contralor: {
-                  select: {
-                    usuario: {
+                    contralor: {
                       select: {
-                        nombre_completo: true,
+                        usuario: {
+                          select: {
+                            nombre_completo: true,
+                          },
+                        },
                       },
                     },
                   },
@@ -71,6 +71,12 @@ export class PrismaSubactividadSupervisionQueryRepository implements ISubactivid
             comentario_dictamen: true,
             autorizada_con_pendientes: true,
             dictaminado_por: {
+              select: {
+                id: true,
+                nombre_completo: true,
+              },
+            },
+            enviado_por: {
               select: {
                 id: true,
                 nombre_completo: true,
@@ -156,6 +162,12 @@ export class PrismaSubactividadSupervisionQueryRepository implements ISubactivid
                   entregaMasReciente.dictaminado_por.nombre_completo,
               }
             : null,
+          enviado_por: entregaMasReciente.enviado_por
+            ? {
+                id: entregaMasReciente.enviado_por.id,
+                nombre_completo: entregaMasReciente.enviado_por.nombre_completo,
+              }
+            : null,
           evidencias: entregaMasReciente.evidencias.map((ev) => ({
             id: ev.id,
             nombre_original: ev.nombre_original,
@@ -189,7 +201,8 @@ export class PrismaSubactividadSupervisionQueryRepository implements ISubactivid
       centroId: raw.actividad.poa.centro.id,
       centroClave: raw.actividad.poa.centro.clave,
       centroNombre: raw.actividad.poa.centro.nombre,
-      contralorNombre: raw.actividad.poa.contralor.usuario.nombre_completo,
+      contralorNombre:
+        raw.actividad.poa.centro.contralor?.usuario.nombre_completo ?? null,
       fechaInicio: raw.fecha_inicio,
       fechaTermino: raw.fecha_termino,
       duracionEstimadaSemanas: raw.semanas_totales,

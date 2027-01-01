@@ -1,4 +1,4 @@
 export interface ActividadContarRezagoHistoricoQuery {
-  usuarioActualId: string;
+  centroId: string;
   anioFiscalActual: number;
 }

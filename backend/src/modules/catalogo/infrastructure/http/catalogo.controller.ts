@@ -70,10 +70,17 @@ export class CatalogoController {
   @ApiResponse({ status: HttpStatus.OK, type: CentroDataDto })
   @Get('/centros')
   public async getCentros(
-    @UsuarioActual() sesion: SesionUsuario
+    @UsuarioActual() sesion: SesionUsuario,
   ): Promise<CentroDataDto> {
-    
-    const query = { usuarioActualId: sesion.usuario_id };
+    const query = {
+      usuarioActualId: sesion.usuario_id,
+      ctx: {
+        usuarioId: sesion.usuario_id,
+        rol: sesion.rol,
+        centroId: sesion.centro_id,
+        perfilId: sesion.perfil_id,
+      },
+    };
     return await this.catalogoService.getCentros(query);
   }
 }

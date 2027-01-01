@@ -1,3 +1,4 @@
+import { ContextoSeguridadUsuario } from '@core/interfaces/contexto-seguridad-usuario.interface';
 import { BancoActividadesDataResult } from './results/catalogo-banco.result';
 import { BancoIdResult } from './results/catalogo-banco-id.result';
 import { ActividadSugeridaDataResult } from './results/catalogo-banco-sugeridas.result';
@@ -20,6 +21,7 @@ export interface GetBancoActividadByIdQuery {
 
 export interface GetCentrosQuery {
   usuarioActualId: string;
+  ctx?: ContextoSeguridadUsuario;
 }
 
 // ==========================================

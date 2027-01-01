@@ -6,24 +6,63 @@ on:
 
 jobs:
   build-and-check:
-    name: Validar Código 
+    name: Validar Código y Quality Gates
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+          POSTGRES_DB: silverback_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d silverback_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres_ci_password@localhost:5432/silverback_test?schema=public
+      JWT_SECRET: ci_test_jwt_secret_change_in_prod_32chars
+      JWT_EXPIRES_IN: 15m
+      REFRESH_TOKEN_TTL_DAYS: "7"
+      FRONTEND_URL: http://localhost:3001
+      AUTH_COOKIE_SECURE: "false"
+      ALLOWED_EMAIL_DOMAINS: udg.mx,academicos.udg.mx,contraloria.udg.mx,alumnos.udg.mx
+      CORS_ALLOWED_ORIGINS: http://localhost:3001
 
     steps:
       - name: Descargar el código del repositorio
         uses: actions/checkout@v4
 
-      - name: Configurar Node.js
+      - name: Configurar Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: '24' 
-          cache: 'npm' 
-          
+          node-version: '24'
+          cache: 'npm'
+
       - name: Instalar dependencias del Monorepo (Clean Install)
         run: npm ci
 
-      - name: Generar cliente de Prisma (Base de datos)
+      - name: Generar cliente de Prisma
         run: npm exec --workspace=backend prisma generate
+
+      - name: Lint del Backend
+        run: npm run lint --workspace=backend
+
+      - name: Lint del Frontend
+        run: npm run lint --workspace=frontend
+
+      - name: Pruebas Unitarias Nivel 1 (Backend)
+        run: npm test --workspace=backend
+
+      - name: Aplicar migraciones y ejecutar Pruebas E2E Nivel 2 (Backend)
+        run: |
+          npm exec --workspace=backend prisma migrate deploy
+          npm run test:e2e --workspace=backend -- --runInBand
 
       - name: Build del Backend (NestJS)
         run: npm run build --workspace=backend

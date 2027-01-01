@@ -26,10 +26,9 @@ export class PoaMapper implements Mapper<PoaEntity, PrismaPoa> {
     );
 
     //2. Hidratación defensiva del contexto de seguridad
-    if (raw.contralor) {
-      const idUsuarioContralor = raw.contralor.usuario_id || null;
-      const idJefa = raw.contralor.jefa?.usuario_id || null;
-      poa.inyectarContextoDeSeguridad(idUsuarioContralor, idJefa);
+    if (raw.centro) {
+      const idUsuarioJefaCentro = raw.centro.jefa?.usuario_id ?? null;
+      poa.inyectarContextoDeSeguridad(idUsuarioJefaCentro);
     }
 
     return poa;

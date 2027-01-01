@@ -16,7 +16,7 @@ export interface PoaDeCentroResult {
   estado: EstadosPoa;
   mensajeResolucion: string | null;
   centro: { clave: string; nombre: string };
-  contralor: { nombreCompleto: string };
+  contralor: { nombreCompleto: string } | null;
   /** Ordenadas por folio (numérico) */
   actividades: PoaDeCentroActividadResult[];
 }

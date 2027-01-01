@@ -28,11 +28,19 @@ export class DashboardService {
 
     // 3. Extraemos el Centro Universitario del primer payload 
     // (Como es el dashboard del contralor, todas sus actividades son del mismo centro)
-    const primerCentro = payloads.length > 0 ? payloads[0].centroUniversitario : null;
-    const centro_universitario = primerCentro ? {
-      clave: primerCentro.clave,
-      nombre: primerCentro.nombre
-    } : { clave: 'N/A', nombre: 'Sin centro' };
+    const primerCentro =
+      payloads.length > 0 ? payloads[0].centroUniversitario : null;
+    const centro_universitario = primerCentro
+      ? {
+          clave: primerCentro.clave,
+          nombre: primerCentro.nombre,
+        }
+      : query.centroClave && query.centroNombre
+        ? {
+            clave: query.centroClave,
+            nombre: query.centroNombre,
+          }
+        : { clave: 'N/A', nombre: 'Sin centro' };
 
     // 4. DTO: Construimos el JSON final EXACTAMENTE como lo pide Swagger
     return {

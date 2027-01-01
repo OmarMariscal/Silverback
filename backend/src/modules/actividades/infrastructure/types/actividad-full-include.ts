@@ -10,7 +10,7 @@ export const ActividadFullInclude = Prisma.validator<Prisma.ActividadInclude>()(
     // Traemos la jerarquía del POA para el contexto de seguridad
     poa: {
       include: {
-        contralor: {
+        centro: {
           include: { jefa: true },
         },
       },

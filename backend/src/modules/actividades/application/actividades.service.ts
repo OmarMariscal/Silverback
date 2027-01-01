@@ -39,6 +39,12 @@ export class ActividadesService {
     const actividad = await this.actividadQueryRepository.obtenerResumenPorId({
       usuarioUuid: usuarioActual.usuario_id,
       actividadId: actividadId,
+      ctx: {
+        usuarioId: usuarioActual.usuario_id,
+        rol: usuarioActual.rol,
+        centroId: usuarioActual.centro_id,
+        perfilId: usuarioActual.perfil_id,
+      },
     });
 
     if (!actividad) {
@@ -61,6 +67,12 @@ export class ActividadesService {
       await this.actividadQueryRepository.obtenerPorIdFichaTecnica({
         usuarioUuid: usuarioActual.usuario_id,
         actividadId: actividadId,
+        ctx: {
+          usuarioId: usuarioActual.usuario_id,
+          rol: usuarioActual.rol,
+          centroId: usuarioActual.centro_id,
+          perfilId: usuarioActual.perfil_id,
+        },
       });
 
     // Si no se encuentra
@@ -110,6 +122,7 @@ export class ActividadesService {
           !actividad.puedeSerModificadaPor(
             usuarioActual.rol,
             usuarioActual.usuario_id,
+            usuarioActual.centro_id,
           )
         ) {
           throw new ReglaNegocioException(
@@ -119,6 +132,36 @@ export class ActividadesService {
         }
 
         //5. Mutación de Dominio
+        if (dto.auditores_ids !== undefined && dto.auditores_ids.length > 0) {
+          const auditoresIdsUnicos = Array.from(new Set(dto.auditores_ids));
+          const auditores =
+            await this.actividadQueryRepository.obtenerAuditoresParaValidacion(
+              auditoresIdsUnicos,
+            );
+          if (auditores.length !== auditoresIdsUnicos.length) {
+            throw new ReglaNegocioException(
+              'Uno o más auditores indicados no existen.',
+              CodigoDeViolacion.DATOS_INSUFICIENTES,
+            );
+          }
+          const inactivo = auditores.find((a) => a.usuario_estado !== 'ACTIVO');
+          if (inactivo) {
+            throw new ReglaNegocioException(
+              `El auditor '${inactivo.id}' no se encuentra en estado ACTIVO.`,
+              CodigoDeViolacion.DATOS_INSUFICIENTES,
+            );
+          }
+          const otroCentro = auditores.find(
+            (a) => a.centro_id !== actividad.getCentroId(),
+          );
+          if (otroCentro) {
+            throw new ReglaNegocioException(
+              `El auditor '${otroCentro.id}' no pertenece al Centro Universitario de este POA.`,
+              CodigoDeViolacion.ACCESO_DENEGADO,
+            );
+          }
+        }
+
         actividad.actualizarFichaTecnica({
           titulo: dto.titulo,
           justificacion: dto.justificacion,
@@ -164,6 +207,7 @@ export class ActividadesService {
           !actividad.puedeSerModificadaPor(
             usuarioActual.rol,
             usuarioActual.usuario_id,
+            usuarioActual.centro_id,
           )
         ) {
           throw new ReglaNegocioException(
