@@ -16,14 +16,19 @@ interface DashboardState {
   cargando: boolean;
   error: string | null;
   cargarDashboard: () => Promise<void>;
+  reset: () => void;
 }
 
-export const useDashboardStore = create<DashboardState>((set) => ({
-  datosContralor: null,
-  datosJefa: null,
-  rolActual: 'CONTRALOR',
+const ESTADO_INICIAL_DASHBOARD = {
+  datosContralor: null as DashboardContralorUI | null,
+  datosJefa: null as DashboardJefaUI | null,
+  rolActual: 'CONTRALOR' as RolUsuario,
   cargando: true,
-  error: null,
+  error: null as string | null,
+};
+
+export const useDashboardStore = create<DashboardState>((set) => ({
+  ...ESTADO_INICIAL_DASHBOARD,
   cargarDashboard: async () => {
     set({ cargando: true, error: null });
     try {
@@ -63,4 +68,5 @@ export const useDashboardStore = create<DashboardState>((set) => ({
       set({ error: 'Error al sincronizar dashboard', cargando: false });
     }
   },
+  reset: () => set({ ...ESTADO_INICIAL_DASHBOARD }),
 }));

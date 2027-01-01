@@ -278,9 +278,9 @@ export interface CentroSupervisionPoaDto {
   id: string;
   clave: string;
   nombre: string;
-  // Soporta tanto string simple ("Mtro. Braulio Vicente") como objeto estructurado ({ nombre_completo, estatus })
-  contralor?: string;
-  contralor_actual?: ContralorActualCentroDto;
+  // Soporta tanto string simple ("Mtro. Braulio Vicente"), objeto estructurado o null (centro vacante)
+  contralor?: string | null;
+  contralor_actual?: ContralorActualCentroDto | null;
   anios_historicos: number[];
   poa_resumen_anio_actual: PoaResumenAnioActualDto;
 }
@@ -311,14 +311,14 @@ export interface PoaDetalleSupervisionDto {
   anio_fiscal: number;
   estado: EstadoPoaAPI | string;
   mensaje_resolucion: string | null;
-  fecha_enviado: string;
+  fecha_enviado: string | null;
   centro: {
     clave: string;
     nombre: string;
   };
   contralor: {
     nombre_completo: string;
-  };
+  } | null;
 }
 
 export interface CentroPoaDetalleResponseDto {

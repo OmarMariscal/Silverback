@@ -356,7 +356,7 @@ export const useSupervisionStore = create<SupervisionSubActividadState>((set, ge
       const es403 =
         err.statusCode === 403 ||
         err.violationCode === 'ACCESO_DENEGADO' ||
-        err.violationCode === 'ROL INVALIDO';
+        err.violationCode === 'ROL_INVALIDO';
 
       set({
         vistaRaw: null,
@@ -570,7 +570,7 @@ export const useSupervisionStore = create<SupervisionSubActividadState>((set, ge
       if (
         err.statusCode === 403 ||
         err.violationCode === 'ACCESO_DENEGADO' ||
-        err.violationCode === 'ROL INVALIDO'
+        err.violationCode === 'ROL_INVALIDO'
       ) {
         set({
           estaEnviandoDictamen: false,
@@ -718,7 +718,7 @@ export const useSupervisionStore = create<SupervisionSubActividadState>((set, ge
       if (
         err.statusCode === 403 ||
         err.violationCode === 'ACCESO_DENEGADO' ||
-        err.violationCode === 'ROL INVALIDO'
+        err.violationCode === 'ROL_INVALIDO'
       ) {
         set({
           estaEnviandoDictamen: false,
@@ -832,7 +832,7 @@ export const useSupervisionStore = create<SupervisionSubActividadState>((set, ge
       if (
         err.statusCode === 403 ||
         err.violationCode === 'ACCESO_DENEGADO' ||
-        err.violationCode === 'ROL INVALIDO'
+        err.violationCode === 'ROL_INVALIDO'
       ) {
         set({
           estaEnviandoDictamen: false,

@@ -212,6 +212,11 @@ export interface ObservacionHistoricaItemUI {
   versionSolventada?: number | null;
 }
 
+export interface EnviadoPorUI {
+  id: string;
+  nombreCompleto: string;
+}
+
 export interface PanelVersionHistoricaDetalleProps {
   actividadFolio?: string;
   actividadTitulo?: string;
@@ -223,6 +228,7 @@ export interface PanelVersionHistoricaDetalleProps {
   versionNumero: number;
   esVersionActual?: boolean;
   fechaEnvioTexto: string;
+  enviadoPor?: EnviadoPorUI | null;
   comentarioEnvioContralor?: string | null;
   evidencias: EvidenciaHistoricaItemUI[];
   resolucionJefaturaTexto: string; // Ej: "Devuelta al Contralor", "Aprobada por Jefatura"

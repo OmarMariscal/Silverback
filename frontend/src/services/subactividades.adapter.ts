@@ -582,6 +582,12 @@ export const adaptarDetalleVersionHistoricaUI = (
     versionNumero: dto.version_visualizada,
     esVersionActual: dto.es_version_actual,
     fechaEnvioTexto: formatearFechaHoraLatam(dto.fecha_envio_contralor),
+    enviadoPor: dto.enviado_por
+      ? {
+          id: dto.enviado_por.id,
+          nombreCompleto: dto.enviado_por.nombre_completo,
+        }
+      : null,
     comentarioEnvioContralor: dto.mensaje_envio,
     evidencias: evidenciasUI,
     resolucionJefaturaTexto: resolucionTexto,

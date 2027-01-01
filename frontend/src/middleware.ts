@@ -36,11 +36,12 @@ export function middleware(request: NextRequest) {
       request.cookies.get(COOKIE_REFRESH_TOKEN)?.value,
   );
 
-  // Si entra a /login teniendo cookie activa (y no viene forzado por ?reason=...), redirigir a /
+  // Si entra a /login teniendo cookie activa (y no viene forzado por ?reason=... o ?reset=...), redirigir a /
   if (
     (pathname === '/login' || pathname.startsWith('/login/')) &&
     tieneCookieSesion &&
-    !searchParams.has('reason')
+    !searchParams.has('reason') &&
+    !searchParams.has('reset')
   ) {
     return NextResponse.redirect(new URL('/', request.url));
   }
@@ -52,7 +53,11 @@ export function middleware(request: NextRequest) {
 
   // Cualquier ruta privada sin cookie de acceso ni de refresco redirige a /login
   if (!tieneCookieSesion) {
-    return NextResponse.redirect(new URL('/login', request.url));
+    const loginUrl = new URL('/login', request.url);
+    if (pathname !== '/' && pathname.startsWith('/') && !pathname.startsWith('//')) {
+      loginUrl.searchParams.set('next', pathname);
+    }
+    return NextResponse.redirect(loginUrl);
   }
 
   return NextResponse.next();

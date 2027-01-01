@@ -59,22 +59,27 @@ interface PoaState {
   crearSubactividadesMasivas: (actividadId: string, filas: SubactividadFilaForm[]) => Promise<boolean>;
   sincronizarSubactividades: (actividadId: string, filas: SubactividadFilaForm[]) => Promise<boolean>;
   limpiarErroresValidacion: () => void;
+  reset: () => void;
 }
+
+const ESTADO_INICIAL_POA = {
+  poaId: null as string | null,
+  cabecera: null as CabeceraPOAData | null,
+  actividades: [] as TarjetaActividadPOAData[],
+  cargandoInicial: true,
+  erroresValidacionPresentar: null as string[] | null,
+  mensajeError: null as string | null,
+
+  bancoActividades: [] as BancoActividadItemProps[],
+  cargandoBanco: false,
+  auditoresDisponibles: [] as OpcionAuditorProps[],
+  actividadBancoSeleccionada: null as Partial<DatosFormularioFicha> | null,
+  sugerenciasSubactividades: [] as SubactividadSugerida[],
+};
 
 export const usePoaStore = create<PoaState>((set, get) => ({
   // Estado Inicial
-  poaId: null,
-  cabecera: null,
-  actividades: [],
-  cargandoInicial: true,
-  erroresValidacionPresentar: null,
-  mensajeError: null,
-
-  bancoActividades: [],
-  cargandoBanco: false,
-  auditoresDisponibles: [],
-  actividadBancoSeleccionada: null,
-  sugerenciasSubactividades: [],
+  ...ESTADO_INICIAL_POA,
 
   // 1. Cargar POA Inicial (Guarda poaId e inyecta eventos en cabecera)
   cargarPoaInicial: async () => {
@@ -355,10 +360,13 @@ export const usePoaStore = create<PoaState>((set, get) => ({
   },
 
   // 14. Limpiar Errores 422
-  limpiarErroresValidacion: () => set({ erroresValidacionPresentar: null })
+  limpiarErroresValidacion: () => set({ erroresValidacionPresentar: null }),
+
+  // 15. Limpiar estado en memoria (invocado en logout / 401)
+  reset: () => set({ ...ESTADO_INICIAL_POA }),
 }));
 
 // ========================================================
 // RE-EXPORTS DE SUPERVISIÓN Y DICTAMEN DE POAs (ROL: JEFA)
 // ========================================================
-export { usePoaSupervisionStore, useJefaPoaStore } from './poa-supervision.store';
+export { usePoaSupervisionStore, useJefaPoaStore } from './poa-supervision.store';

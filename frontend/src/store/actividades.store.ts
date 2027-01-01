@@ -43,22 +43,27 @@ interface ActividadesState {
   actualizarFiltro: (filtro: keyof ActividadesDirectorioFiltros, valor: string) => void;
   cambiarPagina: (pagina: number) => void;
   limpiarFiltros: () => void;
+  reset: () => void;
 }
 
-export const useActividadesStore = create<ActividadesState>((set, get) => ({
-  actividades: [],
-  centros: [],
-  actividadDetalle: null,
-  actividadDetalleSolicitadaId: null,
+const crearEstadoInicialActividades = () => ({
+  actividades: [] as ActividadDirectorioUI[],
+  centros: [] as CentroUI[],
+  actividadDetalle: null as ActividadResumenUI | null,
+  actividadDetalleSolicitadaId: null as string | null,
   cargandoDetalle: false,
-  errorDetalle: null,
-  filtros: filtrosIniciales,
+  errorDetalle: null as string | null,
+  filtros: { ...filtrosIniciales },
   paginaActual: 1,
   totalPaginas: 1,
   totalRegistros: 0,
   limite: 8,
   estaCargando: true,
-  mensajeError: null,
+  mensajeError: null as string | null,
+});
+
+export const useActividadesStore = create<ActividadesState>((set, get) => ({
+  ...crearEstadoInicialActividades(),
 
   cargarCentros: async () => {
     try {
@@ -127,4 +132,5 @@ export const useActividadesStore = create<ActividadesState>((set, get) => ({
   actualizarFiltro: (filtro, valor) => set((state) => ({ filtros: { ...state.filtros, [filtro]: valor }, paginaActual: 1, mensajeError: null })),
   cambiarPagina: (pagina) => set({ paginaActual: pagina }),
   limpiarFiltros: () => set({ filtros: { ...filtrosIniciales }, paginaActual: 1, mensajeError: null }),
+  reset: () => set(crearEstadoInicialActividades()),
 }));

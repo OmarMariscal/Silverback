@@ -1,9 +1,11 @@
 'use client';
 
-import { Suspense, useMemo, useState, type FormEvent } from 'react';
+import { Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { resolverRutaInicioUsuario } from '@/modules/perfiles/role-menu';
+import { esModoMockPrism } from '@/services/api';
+import { requierePantallaSinCentro } from '@/services/auth.service';
 import { useAuthStore } from '@/store/auth.store';
 import type { DetallesCuentaBloqueadaDto } from '@/types/auth-api';
 import type {
@@ -19,10 +21,19 @@ function extraerMinutosBloqueo(detalles?: Record<string, unknown>): number {
     : 15;
 }
 
+function esRutaInternaSegura(nextParam: string | null): string | null {
+  if (!nextParam) return null;
+  if (!nextParam.startsWith('/') || nextParam.startsWith('//')) return null;
+  if (nextParam.startsWith('/login')) return null;
+  return nextParam;
+}
+
 function LoginPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const estadoHidratacion = useAuthStore((state) => state.estadoHidratacion);
   const estaAutenticando = useAuthStore((state) => state.estaAutenticando);
+  const hidratarSesion = useAuthStore((state) => state.hidratarSesion);
   const iniciarSesion = useAuthStore((state) => state.iniciarSesion);
 
   const [correo, setCorreo] = useState('');
@@ -63,6 +74,43 @@ function LoginPageContent() {
   }, [searchParams, bannerQueryDescartado]);
 
   const bannerActivo = bannerAccion ?? bannerInicialQuery;
+  const destinoSolicitado = esRutaInternaSegura(searchParams.get('next'));
+  const tieneMotivoExplicito =
+    searchParams.has('reason') || searchParams.has('reset');
+
+  // Si `sb_access_token` (15m, Path=/) expiró pero existe `sb_refresh_token` (7d/30d, Path=/api/v1/auth),
+  // recupera silenciosamente la sesión contra NestJS sin obligar a reingresar credenciales.
+  useEffect(() => {
+    if (
+      esModoMockPrism() ||
+      tieneMotivoExplicito ||
+      estadoHidratacion !== 'idle'
+    ) {
+      return;
+    }
+
+    let cancelado = false;
+    void hidratarSesion().then((usuarioRecuperado) => {
+      if (cancelado || !usuarioRecuperado) return;
+      if (requierePantallaSinCentro(usuarioRecuperado)) {
+        router.replace('/sin-centro');
+        return;
+      }
+      router.replace(
+        destinoSolicitado ?? resolverRutaInicioUsuario(usuarioRecuperado),
+      );
+    });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [
+    estadoHidratacion,
+    tieneMotivoExplicito,
+    hidratarSesion,
+    destinoSolicitado,
+    router,
+  ]);
 
   const handleLogin = async (datos: LoginFormValuesUI) => {
     setBannerQueryDescartado(true);
@@ -75,7 +123,13 @@ function LoginPageContent() {
     });
 
     if (resultado.ok) {
-      router.replace(resolverRutaInicioUsuario(resultado.usuario));
+      if (requierePantallaSinCentro(resultado.usuario)) {
+        router.replace('/sin-centro');
+        return;
+      }
+      router.replace(
+        destinoSolicitado ?? resolverRutaInicioUsuario(resultado.usuario),
+      );
       return;
     }
 
